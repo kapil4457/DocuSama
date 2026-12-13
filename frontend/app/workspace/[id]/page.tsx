@@ -323,7 +323,7 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
         open={docsOpen}
         workspaceId={workspace.id}
         currentUserId={user?.userId}
-        privileged={isCreator || user?.role === "org_admin" || user?.role === "org_super_admin"}
+        privileged={isCreator || user?.role === "org_admin"}
         onClose={() => setDocsOpen(false)}
         onChanged={() => loadWorkspace()}
         onCountChange={setDocCount}

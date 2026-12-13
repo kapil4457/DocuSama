@@ -992,7 +992,10 @@ export default function GlobalDocumentsPage() {
     );
   }
 
-  const isAdmin = user.role === "org_admin" || user.role === "org_super_admin";
+  // Backend: only org_admin manages global documents (upload/delete/full
+  // version trails). org_super_admin + participant are read-only viewers
+  // (latest AVAILABLE version only) — document_service.py:52,845-856.
+  const isAdmin = user.role === "org_admin";
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-6">

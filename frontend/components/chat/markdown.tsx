@@ -59,7 +59,10 @@ const markdownComponents: Components = {
     </blockquote>
   ),
   code: ({ children }) => (
-    <code className="rounded bg-zinc-100 px-1 py-0.5 text-[0.85em] dark:bg-zinc-800/70">
+    // Inline-code pill. Inside a <pre> the globals.css `.markdown-body pre code`
+    // rule strips the pill and inherits the pre's light text — without it,
+    // block commands rendered near-white text on this near-white pill.
+    <code className="rounded bg-zinc-100 px-1 py-0.5 text-[0.85em] text-zinc-800 dark:bg-zinc-800/70 dark:text-zinc-100">
       {children}
     </code>
   ),
