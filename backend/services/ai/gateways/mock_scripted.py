@@ -89,6 +89,22 @@ class MockScriptedGateway(BaseGateway):
             for i, tc in enumerate(entry.get("tool_calls") or [])
         ]
         text = entry.get("text") or ""
+        if not tools and not text and response_schema is None:
+            # Plain-text call (e.g. the chit-chat short-circuit passes no
+            # tools): a real provider could only answer with text, so
+            # surface a terminal tool call's message/answer as the text
+            # instead of returning an empty completion.
+            for tc in entry.get("tool_calls") or []:
+                args = tc.get("arguments") or {}
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except ValueError:
+                        args = {}
+                candidate = args.get("message") or args.get("answer")
+                if candidate:
+                    text = str(candidate)
+                    break
         # Structured scripts stay honest to the real adapter contract: the
         # scripted payload is parsed exactly once as JSON and surfaced via
         # GenerationResult.structured — a scripted non-JSON response fails

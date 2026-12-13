@@ -5,6 +5,7 @@ ingestion preflight, conversations and SSE-aware message sending."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -99,11 +100,39 @@ def _super_admin_token() -> str:
     return res.json()["accessToken"]
 
 
-def _login(email: str, password: str) -> str:
+def _rotated_password(current: str) -> str:
+    """Deterministic replacement for a forced-change temporary password."""
+    rotated = "EvalRotated1!" + hashlib.sha256(current.encode()).hexdigest()[:16]
+    return rotated + "x" if rotated == current else rotated
+
+
+def _login_full(email: str, password: str) -> tuple[str, str]:
+    """Log in, completing the forced password change when the account has a
+    temporary password (org creation issues one; the backend confines such
+    accounts to /user/change-password until it is replaced). Returns
+    (access_token, effective_password)."""
     res = _post("/user/login", json={"email": email, "password": password})
     if res.status_code != 200:
         raise ApiError(res.status_code, f"login failed for {email}: {_detail(res)}")
-    return res.json()["accessToken"]
+    body = res.json()
+    if body.get("passwordChangeRequired"):
+        new_password = _rotated_password(password)
+        changed = _post(
+            "/user/change-password",
+            token=body["accessToken"],
+            json={"currentPassword": password, "newPassword": new_password},
+        )
+        if changed.status_code != 200:
+            raise ApiError(
+                changed.status_code,
+                f"forced password change failed for {email}: {_detail(changed)}",
+            )
+        return changed.json()["accessToken"], new_password
+    return body["accessToken"], password
+
+
+def _login(email: str, password: str) -> str:
+    return _login_full(email, password)[0]
 
 
 def get_eval_org() -> EvalOrg:
@@ -113,8 +142,12 @@ def get_eval_org() -> EvalOrg:
     state = _load_state()
     if state.get("org_id") and state.get("email") and state.get("password"):
         try:
-            _login(state["email"], state["password"])  # creds still valid?
-            return EvalOrg(state["org_id"], state["email"], state["password"])
+            # creds still valid? (rotates a temporary password if needed)
+            _, effective = _login_full(state["email"], state["password"])
+            if effective != state["password"]:
+                state["password"] = effective
+                _save_state(state)
+            return EvalOrg(state["org_id"], state["email"], effective)
         except Exception:
             pass  # stale — create a fresh org
 
@@ -132,6 +165,10 @@ def get_eval_org() -> EvalOrg:
         email=body["orgSuperAdminEmail"],
         password=body["tempPassword"],
     )
+    # The returned temp password is must-change: rotate it now and persist
+    # the effective credential so the org is reusable on later runs.
+    _, effective = _login_full(org.email, org.password)
+    org.password = effective
     _save_state({"org_id": org.org_id, "email": org.email, "password": org.password,
                  "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ")})
     return org

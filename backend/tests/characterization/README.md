@@ -1,61 +1,111 @@
-# Characterization & known-defect regression tests
+# Characterization & Known-Defect Regression Tests
 
-These tests pin current system behavior and encode known defects as
-intentionally-failing regressions. They are fully additive — no production
-flow is modified by anything in this package. The only file touched outside
-`backend/tests/` is `backend/pyproject.toml` (+`uv.lock`), which gained
-pytest as a *dev* dependency so the suite runs from `backend/`.
+This package **pins current backend behavior** and encodes confirmed defects as
+regression tests, so migration and refactor work can prove — mechanically —
+that call shapes, deterministic surfaces, and safety properties did not change
+(or changed only where a fix was intended). It is fully additive: nothing here
+modifies production behavior. The only file touched outside `backend/tests/`
+is `backend/pyproject.toml` (+ `uv.lock`), which gained `pytest` as a *dev*
+dependency so the suite runs from `backend/`.
 
-## What is a real application test vs reference tooling
-
-| File | What it is |
-|---|---|
-| `test_routing_and_citation_regexes.py` | Real unit tests for the deterministic routing/presentation surfaces that remain (`mcp_gateway` lexical ranking, markdown whitespace cleanup, bounded ingestion metadata) — frozen behavior. |
-| `test_validation_regex_bounds.py` | Real bounds/false-positive tests for the deterministic validation/PII/security regexes and the Pydantic validators. |
-| `test_known_defect_regressions.py` | Real regression tests against production code (`_validate_scope`, `McpServerClient._post`, `semantic_cache.lookup`, `global_exception_handler`, ...) asserting the DESIRED behavior for confirmed defects; `xfail(strict=True)` while the defect exists. The chat-scope membership, MCP redirect, per-user cache keying and safe-error fixes have landed and their markers are gone. |
-| `telemetry.py`, `scenarios.py`, `test_telemetry_harness.py`, `test_baseline_scenarios.py` | Reference/characterization tooling: a turn telemetry recorder and scripted replays of the representative call shapes. Their tests mostly verify the instrumentation itself — except `provider_failure`, which drives the real `complete_with_resilience` retry engine. They exist so later migration work can prove call-count improvements against a reproducible baseline. |
-
-## Existing test suite
-
-The pre-existing files under `backend/tests/` are kept — they are real
-application tests and are not superseded by the fixtures here.
-
-The heuristic scenario tests that used to freeze keyword gates were rewritten
-with the typed model I/O migration: routing is a strict `TurnDecision`, final
-answers are evidence-bound `AnswerDraft` blocks, and the capability/inventory
-presentation contracts render in code. They pin the typed behavior now, not
-the retired keyword matchers.
+For the whole-system view start at the [root README](../../../README.md); for
+the backend test strategy overall see the [backend guide](../../README.md#11-testing).
 
 ## Contents
 
-| File | Purpose |
-|---|---|
-| `telemetry.py` | Turn telemetry harness: provider attempts (completions + embeddings, with task/model/status/tokens/latency), DB-session and MCP-client counters, per-stage wall time, JSON baselines with reproducibility comparison. |
-| `scenarios.py` | The nine representative turn shapes (document-only, follow-up, compound, MCP, hybrid, version diff, cache hit, cancellation, provider failure) as reproducible scripted traces. |
-| `test_telemetry_harness.py` | Harness self-tests (counts, statuses, thread safety, baseline round-trip). |
-| `test_baseline_scenarios.py` | Reproducibility gate: every scenario runs twice and must be identical modulo latency; pins the current call shapes (compound N+3 completions, per-item diff embeddings, exact-hit probe embedding, 9/3 provider attempts). |
-| `test_routing_and_citation_regexes.py` | Frozen fixtures for the deterministic surfaces that remain after the typed-I/O migration: lexical MCP ranking, markdown whitespace cleanup and bounded ingestion metadata. |
-| `test_validation_regex_bounds.py` | Bounds/false-positive fixtures for the kept deterministic patterns and validators. |
-| `test_known_defect_regressions.py` | Intentionally failing regression tests for confirmed, DB-free-provable defects; each reason cites the defect. |
+- [1. Where this package sits](#1-where-this-package-sits)
+- [2. File inventory](#2-file-inventory)
+- [3. Running](#3-running)
+- [4. Live baselines (`RUN_DB_TESTS=1`, read-only)](#4-live-baselines-run_db_tests1-read-only)
+- [5. Ownership mapping](#5-ownership-mapping)
+- [6. Deferred defect tests (DB / orchestration bound)](#6-deferred-defect-tests-db--orchestration-bound)
+- [7. Operator inventory before migration work](#7-operator-inventory-before-migration-work)
 
-## Running
+---
+
+## 1. Where this package sits
+
+The backend has three test layers, all wired into CI
+(`.github/workflows/tests.yml`, jobs `backend`):
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#f8fafc","primaryTextColor":"#0f172a","primaryBorderColor":"#94a3b8","lineColor":"#64748b","secondaryColor":"#e2e8f0","tertiaryColor":"#ffffff","clusterBkg":"#f8fafc","clusterBorder":"#cbd5e1","fontSize":"13px"}}}%%
+flowchart TB
+    subgraph l1["Layer 1 — unittest suites (tests/)"]
+        U["DB-free unit tests with fake gateways/sessions<br/>uv run python -m unittest discover -s tests -v"]
+    end
+    subgraph l2["Layer 2 — this package (tests/characterization/)"]
+        C["pytest-only machinery: parametrize, monkeypatch,<br/>strict xfail regressions, telemetry baselines<br/>uv run pytest -q tests/characterization"]
+    end
+    subgraph l3["Layer 3 — real-Postgres integration (RUN_DB_TESTS=1)"]
+        I["workspace isolation · gateway credits ·<br/>semantic cache · RAG Postgres (4 named modules)"]
+    end
+    U -. "discover imports characterization modules<br/>but runs 0 of their tests — hence the pytest step" .-> C
+    L1 --> SHIP["CI green gate on push/PR to main"]
+    C --> SHIP
+    I --> SHIP
+```
+
+> **Why two runners?** `unittest discover` imports these modules but silently
+> runs zero tests — the baseline scenarios use `parametrize`/`monkeypatch` and
+> the defect regressions rely on `xfail(strict=True)`. The explicit pytest step
+> in CI is what actually executes this package.
+
+The pre-existing files under `backend/tests/` are real application tests and are
+not superseded by anything here. Heuristic scenario tests that once froze
+keyword gates were rewritten with the typed model-I/O migration: routing is a
+strict `TurnDecision`, final answers are evidence-bound `AnswerDraft` blocks,
+and capability/inventory presentation contracts render in code — the fixtures
+below pin the typed behavior, not the retired keyword matchers.
+
+---
+
+## 2. File inventory
+
+| File | What it is |
+|---|---|
+| `telemetry.py` | **Reference tooling.** Turn telemetry harness: provider attempts (completions + embeddings, with task/model/status/tokens/latency), DB-session and MCP-client counters, per-stage wall time, JSON baselines with reproducibility comparison |
+| `scenarios.py` | **Reference tooling.** The nine representative turn shapes — document-only, follow-up, compound, MCP, hybrid, version diff, cache hit, cancellation, provider failure — as reproducible scripted traces |
+| `test_telemetry_harness.py` | Harness self-tests: counts, statuses, thread safety, baseline round-trip. Mostly verifies the instrumentation itself — except `provider_failure`, which drives the real `complete_with_resilience` retry engine |
+| `test_baseline_scenarios.py` | **Reproducibility gate:** every scenario runs twice and must be identical modulo latency; pins current call shapes (compound N+3 completions, per-item diff embeddings, exact-hit probe embedding, 9/3 provider attempts) |
+| `test_routing_and_citation_regexes.py` | **Real unit tests.** Frozen fixtures for the deterministic surfaces that remain after the typed-I/O migration: lexical MCP ranking, markdown whitespace cleanup, bounded ingestion metadata |
+| `test_validation_regex_bounds.py` | **Real unit tests.** Bounds/false-positive fixtures for the kept deterministic validation/PII/security regexes and the Pydantic validators |
+| `test_known_defect_regressions.py` | **Real regression tests** against production code (`_validate_scope`, `McpServerClient._post`, `semantic_cache.lookup`, `global_exception_handler`, …) asserting the *desired* behavior for confirmed defects. Chat-scope membership, MCP redirect, per-user cache keying, and safe-error fixes have landed and their markers are gone (no active `xfail` markers remain at time of writing) |
+
+Rule of thumb: files named `test_routing_*`, `test_validation_*`, and
+`test_known_defect_*` guard production behavior; `telemetry.py` / `scenarios.py`
+and their tests are measurement infrastructure so later work can prove
+call-count improvements against a reproducible baseline.
+
+---
+
+## 3. Running
 
 ```powershell
 cd backend
-.venv\Scripts\python.exe -m pytest -q                        # full suite (green gate)
-.venv\Scripts\python.exe -m pytest -q tests\characterization # this package only
+.venv\Scripts\python.exe -m pytest -q                          # full pytest-visible suite (green gate)
+.venv\Scripts\python.exe -m pytest -q tests\characterization   # this package only
 ```
 
-The defect file intentionally reports `xfailed` tests — they encode desired
-behavior that the current code does not have yet. When a fix lands,
-`strict=True` turns the first green run into an XPASS failure; remove the
-marker (and, where noted, the paired frozen fixture) in that same commit.
+Equivalent with uv (what CI uses):
 
-## Live baselines (RUN_DB_TESTS=1, operator-run, read-only)
+```bash
+cd backend
+uv run pytest -q tests/characterization
+```
 
-The scripted scenarios replay the recorded *shapes*. To capture live
-traces, wrap the real seams with the same recorder (no production edits
-needed):
+Known-defect semantics: while a defect is open, its test carries
+`xfail(strict=True)` — the suite stays green *because* the test fails as
+expected. The moment a fix lands, the first green run becomes an **XPASS
+failure**; remove the marker (and, where noted, the paired frozen fixture) in
+that same fix commit. That tripwire is the point of the strict marker.
+
+---
+
+## 4. Live baselines (`RUN_DB_TESTS=1`, read-only)
+
+The scripted scenarios replay recorded *shapes*. To capture live traces, wrap
+the real seams with the same recorder — no production edits needed:
 
 ```python
 from tests.characterization.telemetry import TurnTelemetry, RecordingGateway
@@ -67,10 +117,16 @@ with tel.stage("agent.iteration.1"):
 tel.snapshot()  # -> TurnTrace; save_baseline(...) to commit a baseline artifact
 ```
 
-## Ownership mapping (reference)
+Run live captures only against a snapshot/replica or a dedicated test
+database, with `RUN_DB_TESTS=1` gating the DB-bound suites (same convention as
+the `tests/test_rag_postgres_integration.py` family).
 
-Which work area owns each defect class — kept here so the xfail markers
-above can stay free of plan jargon:
+---
+
+## 5. Ownership mapping
+
+Which work area owns each defect class — kept here so xfail markers can stay
+free of plan jargon:
 
 | Area | Owner | Gate |
 |---|---|---|
@@ -81,35 +137,37 @@ above can stay free of plan jargon:
 | Retrieval/cache/grounding: cache-key redesign, one retrieval path, claim-level grounding | Cache/retrieval redesign | Scope matrix, cache isolation/freshness, recall/nDCG |
 | Cost/latency: batched embeddings, merged compound planning, whole-turn budgets, resilience taxonomy | Batching/accounting optimization | Call-count + p95 gates vs the baselines above |
 
-## Deferred defect tests (DB / orchestration bound)
+---
 
-Not provable DB-free; each belongs to the RUN_DB_TESTS=1 suite of the work
-that fixes it, listed here so the coverage claim is honest:
+## 6. Deferred defect tests (DB / orchestration bound)
+
+Not provable DB-free; each belongs to the `RUN_DB_TESTS=1` suite of the work
+that fixes it, listed here so the coverage claim stays honest:
 
 - Turn identity / per-conversation serialization; whole-turn deadlines.
 - Direct-agentic bridge cleanup + cache-hit-before-join (leak counts).
 - Unexpected exception bypasses failed-answer persistence; poisoned-session
   rollback in cache/history handlers.
-- Compound/diff sequential amplification (superseded by the call-count
-  gates).
-- Credit migration cost loss, settlement double-subtract race and
+- Compound/diff sequential amplification (superseded by the call-count gates).
+- Credit migration cost loss, settlement double-subtract race, and
   deleted-user aggregates — landed in `tests/test_credits_integrity.py`;
-  mark-safe/quarantine relationship, upload final URL and storage
-  commit-failure compensation — landed in
-  `tests/test_document_transitions.py`; document-ready at-most-once
-  publication (the transactional outbox implementation is future
-  events/infra hardening work).
+  mark-safe/quarantine relationship, upload final URL, and storage
+  commit-failure compensation — landed in `tests/test_document_transitions.py`;
+  document-ready at-most-once publication (the transactional outbox
+  implementation is future events/infra hardening work).
 - Prewarm request-`db` capture (refactoring hazard); swallowed embedding
   failures/degraded diff caching; zero-token settlement and `unknown` model
   pricing (the estimated-usage/fail-closed policy is defined in
   `services/ai/credits/service.py`; implementation belongs to the gateway
   resilience work); compound exactly-one-non-empty shortcut.
 
-## Operator inventory (read-only, before any migration work)
+---
+
+## 7. Operator inventory before migration work
 
 Inventory existing data that may already be affected. Run against a
-snapshot/replica, never assume — recovery comes from backups/ledger
-evidence only:
+snapshot/replica, never assume — recovery comes from backups/ledger evidence
+only:
 
 ```sql
 -- 1) Semantic-cache rows that may contain MCP/user-specific content.
