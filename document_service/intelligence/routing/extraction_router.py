@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from document_service.intelligence.classification.page_classifier import (
     DocumentClassification,
@@ -63,7 +65,10 @@ class ExtractionRouter:
     """Coordinate optional OCR/VLM fallback processors without owning them.
 
     Docling remains the primary parser. Optional processors are injected as
-    callables so DocuSama is not tied to one OCR or VLM vendor.
+    callables so DocuSama is not tied to one OCR or VLM vendor. In
+    production both processors are OCR-first tiered callables built by
+    ``build_fallback_processors`` — the VLM is invoked only as an escalation
+    after a poor OCR attempt, never directly by this router.
 
     OCR callable signature: ``ocr_processor(image_path: Path) -> str``
     Vision callable signature: ``vision_processor(image_path: Path) -> str``
@@ -75,11 +80,49 @@ class ExtractionRouter:
         csv_parser: CSVParser | None = None,
         ocr_processor: Callable[[Path], str] | None = None,
         vision_processor: Callable[[Path], str] | None = None,
+        vision_provider: Any | None = None,
+        parallel_workers: int = 1,
+        max_page_calls: int | None = None,
+        max_picture_calls: int = 10,
     ) -> None:
         self.text_parser = text_parser or TextParser()
         self.csv_parser = csv_parser or CSVParser()
         self.ocr_processor = ocr_processor
         self.vision_processor = vision_processor
+        # Explicit provider reference for per-call metrics attribution.
+        # Falls back (for legacy wiring) to a bound processor's __self__.
+        self.vision_provider = (
+            vision_provider
+            or getattr(ocr_processor, "__self__", None)
+            or getattr(vision_processor, "__self__", None)
+        )
+        self.parallel_workers = max(1, int(parallel_workers or 1))
+        self.max_page_calls = (
+            max(0, int(max_page_calls)) if max_page_calls is not None else None
+        )
+        self.max_picture_calls = max(0, int(max_picture_calls))
+
+    def _run_processor_tasks(self, tasks: list[tuple[Any, Path]]) -> list[tuple[str | None, Exception | None]]:
+        """Run (processor, image_path) tasks, preserving submission order.
+
+        Processors are network/subprocess-bound (tiered OCR -> VLM
+        escalation), so a bounded thread pool is safe once providers use
+        per-thread sessions. Results align 1:1 with ``tasks``.
+        """
+        if not tasks:
+            return []
+
+        def _call(task):
+            processor, image_path = task
+            try:
+                return processor(image_path), None
+            except Exception as exc:  # noqa: BLE001 — surfaced by caller as warning
+                return None, exc
+
+        if self.parallel_workers > 1 and len(tasks) > 1:
+            with ThreadPoolExecutor(max_workers=self.parallel_workers) as pool:
+                return list(pool.map(_call, tasks))
+        return [_call(task) for task in tasks]
 
     def route(
         self,
@@ -133,10 +176,10 @@ class ExtractionRouter:
         # capped: a DOCX with dozens of decorative images must not trigger
         # dozens of external VLM calls (cost + sending business imagery to a
         # third-party API). Overflow becomes manual-review pending actions.
-        MAX_PICTURE_VISION_CALLS = 10
+        MAX_PICTURE_VISION_CALLS = self.max_picture_calls
         page_based = path.suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
         if not page_based and image_result is not None:
-            vision_calls_made = 0
+            picture_tasks: list[tuple[Any, Path, Any]] = []
             for asset in image_result.assets:
                 if asset.asset_type != "picture":
                     continue
@@ -151,7 +194,7 @@ class ExtractionRouter:
                         "image_path": str(image_path),
                     })
                     continue
-                if vision_calls_made >= MAX_PICTURE_VISION_CALLS:
+                if len(picture_tasks) >= MAX_PICTURE_VISION_CALLS:
                     result.pending_actions.append({
                         "page_no": page_no,
                         "asset_id": asset.asset_id,
@@ -161,22 +204,31 @@ class ExtractionRouter:
                         "reasons": [f"Picture vision-call budget ({MAX_PICTURE_VISION_CALLS}) exhausted; queued for manual review."],
                     })
                     continue
-                try:
-                    description = self.vision_processor(image_path)
-                    vision_calls_made += 1
-                    if description and description.strip():
-                        result.fallback_outputs.append(FallbackOutput(
-                            page_no=page_no,
-                            kind="vision_description",
-                            text=description.strip(),
-                            source_asset=str(image_path),
-                            metadata={"fallback_processor": "vision_review", "asset_id": asset.asset_id},
-                        ))
-                except Exception as exc:
-                    vision_calls_made += 1
-                    logger.exception("Picture visual processing failed for %s", asset.asset_id)
-                    result.warnings.append(f"Picture {asset.asset_id}: vision processing failed: {exc}")
+                picture_tasks.append((asset, image_path, page_no))
 
+            picture_results = self._run_processor_tasks(
+                [(self.vision_processor, image_path) for _asset, image_path, _page_no in picture_tasks]
+            )
+            for (asset, image_path, page_no), (description, exc) in zip(picture_tasks, picture_results, strict=True):
+                if exc is not None:
+                    logger.error(
+                        "Picture visual processing failed for %s: %s",
+                        asset.asset_id, exc,
+                        exc_info=(type(exc), exc, exc.__traceback__),
+                    )
+                    result.warnings.append(f"Picture {asset.asset_id}: vision processing failed: {exc}")
+                elif description and description.strip():
+                    result.fallback_outputs.append(FallbackOutput(
+                        page_no=page_no,
+                        kind="vision_description",
+                        text=description.strip(),
+                        source_asset=str(image_path),
+                        metadata={"fallback_processor": "vision_review", "asset_id": asset.asset_id},
+                    ))
+
+        # Plan first (deterministic budget accounting), then execute the
+        # OCR-first processors — possibly in parallel, order preserved.
+        page_tasks: list[tuple[Any, Any, Path, str]] = []
         for page in classification.classifications:
             if page.decision == PageProcessingDecision.NORMAL:
                 continue
@@ -219,24 +271,42 @@ class ExtractionRouter:
                 })
                 continue
 
-            try:
-                output_text = processor(image_path)
-                if output_text and output_text.strip():
-                    result.fallback_outputs.append(FallbackOutput(
-                        page_no=page.page_no,
-                        kind="ocr_text" if action == "ocr_retry" else "vision_description",
-                        text=output_text.strip(),
-                        source_asset=str(image_path),
-                        metadata={"fallback_processor": action},
-                    ))
-                else:
-                    result.warnings.append(
-                        f"Page {page.page_no}: {action} processor returned empty output."
-                    )
-            except Exception as exc:
-                logger.exception("Fallback processing failed on page %s", page.page_no)
+            if self.max_page_calls is not None and len(page_tasks) >= self.max_page_calls:
+                result.pending_actions.append({
+                    "page_no": page.page_no,
+                    "action": action,
+                    "status": "call_budget_exhausted",
+                    "image_path": str(image_path),
+                    "reasons": [f"Page fallback-call budget ({self.max_page_calls}) exhausted; queued for manual review."],
+                })
+                continue
+
+            page_tasks.append((page, processor, image_path, action))
+
+        page_results = self._run_processor_tasks(
+            [(processor, image_path) for _page, processor, image_path, _action in page_tasks]
+        )
+        for (page, _processor, image_path, action), (output_text, exc) in zip(page_tasks, page_results, strict=True):
+            if exc is not None:
+                logger.error(
+                    "Fallback processing failed on page %s: %s",
+                    page.page_no, exc,
+                    exc_info=(type(exc), exc, exc.__traceback__),
+                )
                 result.warnings.append(
                     f"Page {page.page_no}: {action} processor failed: {exc}"
+                )
+            elif output_text and output_text.strip():
+                result.fallback_outputs.append(FallbackOutput(
+                    page_no=page.page_no,
+                    kind="ocr_text" if action == "ocr_retry" else "vision_description",
+                    text=output_text.strip(),
+                    source_asset=str(image_path),
+                    metadata={"fallback_processor": action},
+                ))
+            else:
+                result.warnings.append(
+                    f"Page {page.page_no}: {action} processor returned empty output."
                 )
 
         return result

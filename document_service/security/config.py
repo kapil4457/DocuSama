@@ -6,6 +6,7 @@ class SecurityConfig:
 
     # General
     max_file_size: int = 50 * 1024 * 1024
+    max_processing_size: int = 50 * 1024 * 1024
     chunk_size: int = 1024 * 1024
 
     # ZIP / Office
@@ -48,7 +49,7 @@ class SecurityConfig:
     reject_external_relationships: bool = True
     reject_embedded_objects: bool = True
     reject_html_scripts: bool = True         # script/iframe/object/embed/event-handler attrs
-    reject_png_metadata: bool = True        # tEXt/iTXt/zTXt chunks allowed by default
+    reject_png_metadata: bool = True        # reject any tEXt/iTXt/zTXt metadata chunks
 
     antivirus_enabled: bool = True
     antivirus_required: bool = True

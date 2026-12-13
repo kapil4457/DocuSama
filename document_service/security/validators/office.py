@@ -1,12 +1,11 @@
 import zipfile
 
 from defusedxml import ElementTree as ET
+from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from document_service.security.models import SecurityCheckResult, SecurityReport
 
 from .base import FileSecurityCheck
-from .zip import ZipSecurityValidator, ZipSecurityError
-
-from document_service.security.models import SecurityReport, SecurityCheckResult
-from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from .zip import ZipSecurityValidator
 
 
 class OfficeSecurityCheck(FileSecurityCheck):
@@ -60,6 +59,13 @@ class OfficeSecurityCheck(FileSecurityCheck):
 
         # Reuse the generic ZIP security validator.
         self.zip_validator = ZipSecurityValidator(config)
+
+    @staticmethod
+    def _local(tag):
+        """Namespace-free local name of an XML tag ({ns}sheet -> sheet)."""
+        if "}" in tag:
+            return tag.rsplit("}", 1)[-1]
+        return tag.split(":")[-1]
 
     # ------------------------------------------
     # Incremental XML validation
@@ -147,7 +153,7 @@ class OfficeSecurityCheck(FileSecurityCheck):
     # External relationship detection
     # ------------------------------------------
 
-    def _check_relationships(self, zf, names):
+    def _check_relationships(self, zf, names, parsed_xml=None):
 
         external_count = 0
 
@@ -155,7 +161,7 @@ class OfficeSecurityCheck(FileSecurityCheck):
 
             nonlocal external_count
 
-            if not element.tag.endswith("Relationship"):
+            if self._local(element.tag) != "Relationship":
                 return
 
             target = element.attrib.get("Target", "")
@@ -185,6 +191,8 @@ class OfficeSecurityCheck(FileSecurityCheck):
                     name,
                     inspect,
                 )
+                if parsed_xml is not None:
+                    parsed_xml.add(name)
 
         return external_count
 
@@ -192,7 +200,7 @@ class OfficeSecurityCheck(FileSecurityCheck):
     # Format-specific checks
     # ------------------------------------------
 
-    def _check_format(self, zf, names, mime_type):
+    def _check_format(self, zf, names, mime_type, parsed_xml=None):
 
         info = self.FORMATS[mime_type]
 
@@ -210,7 +218,8 @@ class OfficeSecurityCheck(FileSecurityCheck):
             "rows_by_worksheet": {},
         }
 
-        parsed_xml = set()
+        if parsed_xml is None:
+            parsed_xml = set()
 
         # --------------------------------------
         # Workbook / presentation / document XML
@@ -220,7 +229,7 @@ class OfficeSecurityCheck(FileSecurityCheck):
 
             if kind == "xlsx":
 
-                if element.tag.endswith("sheet"):
+                if self._local(element.tag) == "sheet":
                     counters["sheets"] += 1
 
                     if counters["sheets"] > self.config.max_sheets:
@@ -230,7 +239,7 @@ class OfficeSecurityCheck(FileSecurityCheck):
 
             elif kind == "pptx":
 
-                if element.tag.endswith("sldId"):
+                if self._local(element.tag) == "sldId":
                     counters["slides"] += 1
 
                     if counters["slides"] > self.config.max_slides:
@@ -265,11 +274,11 @@ class OfficeSecurityCheck(FileSecurityCheck):
 
                 row_count = 0
 
-                def inspect_rows(element):
+                def inspect_rows(element, worksheet=worksheet):
 
                     nonlocal row_count
 
-                    if element.tag.endswith("row"):
+                    if self._local(element.tag) == "row":
 
                         row_count += 1
 
@@ -370,23 +379,27 @@ class OfficeSecurityCheck(FileSecurityCheck):
                 # 5. OOXML structure and XML validation
                 # ----------------------------------
 
-                counters = self._check_format(
+                # External relationships first: parse each .rels once and
+                # share the parsed set with _check_format so parts are not
+                # inflated/parsed twice.
+                parsed_xml: set = set()
+                external_count = self._check_relationships(
+                    zf,
+                    names,
+                    parsed_xml,
+                )
+
+                # Limits are enforced inside _check_format (raises on breach);
+                # its counters are not needed by the caller.
+                self._check_format(
                     zf,
                     names,
                     mime_type,
+                    parsed_xml,
                 )
 
                 checks["xml_integrity"] = True
                 checks["format_structure"] = True
-
-                # ----------------------------------
-                # 6. External relationships
-                # ----------------------------------
-
-                external_count = self._check_relationships(
-                    zf,
-                    names,
-                )
 
                 checks["external_relationships"] = (
                     external_count == 0
@@ -432,6 +445,9 @@ class OfficeSecurityCheck(FileSecurityCheck):
 
         except Exception as exc:
 
+            # Surface structured zip_* results even when validation raised.
+            for key, value in getattr(self.zip_validator, "last_checks", {}).items():
+                checks.setdefault(f"zip_{key}", value)
             checks["office_validation"] = False
 
             return SecurityReport(

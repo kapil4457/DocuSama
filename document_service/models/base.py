@@ -1,10 +1,16 @@
-"""Base model with audit fields."""
+"""Base model with audit fields.
+
+Mirrored exactly from the backend's AuditMixin
+(backend/database/models/base_model.py) — the shared tables have these
+columns NOT NULL with no server defaults, so the definitions must agree.
+"""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from sqlalchemy import DateTime
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -13,20 +19,22 @@ class Base(DeclarativeBase):
 
 
 class AuditMixin:
-    """Mixin for audit fields."""
+    """Mixin for audit fields (identical to backend base_model.AuditMixin)."""
 
     createdAt: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
         nullable=False,
     )
-    createdBy: Mapped[uuid.UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True), nullable=True
+    createdBy: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=False
     )
-    modifiedAt: Mapped[datetime | None] = mapped_column(
+    modifiedAt: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        nullable=True,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
     )
-    modifiedBy: Mapped[uuid.UUID | None] = mapped_column(
-        PG_UUID(as_uuid=True), nullable=True
+    modifiedBy: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=False
     )

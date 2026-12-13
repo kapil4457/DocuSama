@@ -13,11 +13,12 @@ instead of degrading. Callers decide how to handle it.
 from __future__ import annotations
 
 import logging
+import random
+import threading
 import time
-from typing import Callable
+from collections.abc import Callable
 
 import requests
-
 from document_service.embeddings.base import BaseEmbeddingProvider
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,8 @@ class OpenAICompatibleEmbeddingProvider(BaseEmbeddingProvider):
     MAX_ATTEMPTS = 3
     RETRY_BACKOFF_SECONDS = 2.0
     PROBE_TEXT = "docusama dimension probe"
+    # Remote HTTP batches are safe to run concurrently (thread-local sessions).
+    supports_parallel = True
 
     def __init__(
         self,
@@ -49,6 +52,7 @@ class OpenAICompatibleEmbeddingProvider(BaseEmbeddingProvider):
         model: str,
         timeout_seconds: float = 120.0,
         dimensions: int | None = None,
+        provider_name: str = "",
     ) -> None:
         base_url = (base_url or "").rstrip("/")
         if not base_url:
@@ -64,26 +68,51 @@ class OpenAICompatibleEmbeddingProvider(BaseEmbeddingProvider):
         self.model = model
         self.timeout_seconds = float(timeout_seconds)
         self.dimensions_requested = dimensions
-        self._session = requests.Session()
+        # Pricing/ledger identity (declared field, not monkey-patched).
+        self.provider_name = provider_name
+        # Test/manual injection point: when set, _get_session returns it.
+        self._session = None
+        self._session_local = threading.local()
         self._dimension: int | None = None
+        self._dimension_lock = threading.Lock()
         # Cumulative API usage; the pipeline reads these after embedding to
         # build extraction_metrics. Token counts only (no USD math).
         self.total_prompt_tokens: int = 0
         self.total_requests: int = 0
+        self._counter_lock = threading.Lock()
+
+    def _get_session(self):
+        if self._session is not None:
+            return self._session
+        session = getattr(self._session_local, "session", None)
+        if session is None:
+            session = requests.Session()
+            self._session_local.session = session
+        return session
+
+    def usage_snapshot(self) -> dict[str, int]:
+        """Thread-safe snapshot of cumulative embedding usage counters."""
+        with self._counter_lock:
+            return {
+                "embedding_prompt_tokens": int(self.total_prompt_tokens),
+                "embedding_requests": int(self.total_requests),
+            }
 
     # -- BaseEmbeddingProvider ----------------------------------------------
 
     @property
     def dimension(self) -> int:
         if self._dimension is None:
-            vectors = self.embed_documents([self.PROBE_TEXT])
-            self._dimension = len(vectors[0])
-            if self.dimensions_requested and self._dimension != self.dimensions_requested:
-                logger.warning(
-                    "Embedding API ignored the dimensions=%d parameter and returned %d-dim vectors",
-                    self.dimensions_requested, self._dimension,
-                )
-            logger.info("Embedding provider dimension resolved: %d", self._dimension)
+            with self._dimension_lock:
+                if self._dimension is None:
+                    vectors = self.embed_documents([self.PROBE_TEXT])
+                    self._dimension = len(vectors[0])
+                    if self.dimensions_requested and self._dimension != self.dimensions_requested:
+                        logger.warning(
+                            "Embedding API ignored the dimensions=%d parameter and returned %d-dim vectors",
+                            self.dimensions_requested, self._dimension,
+                        )
+                    logger.info("Embedding provider dimension resolved: %d", self._dimension)
         return self._dimension
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
@@ -110,9 +139,11 @@ class OpenAICompatibleEmbeddingProvider(BaseEmbeddingProvider):
 
     def _request(self, payload: dict) -> list[dict]:
         last_error: Exception | None = None
+        retry_after: float | None = None
         for attempt in range(1, self.MAX_ATTEMPTS + 1):
+            retry_after = None
             try:
-                response = self._session.post(
+                response = self._get_session().post(
                     f"{self.base_url}/embeddings",
                     json=payload,
                     headers={
@@ -129,13 +160,26 @@ class OpenAICompatibleEmbeddingProvider(BaseEmbeddingProvider):
                             f"Unexpected embedding response shape: {str(body)[:300]}"
                         )
                     usage = body.get("usage") or {}
-                    self.total_prompt_tokens += int(usage.get("prompt_tokens") or 0)
-                    self.total_requests += 1
+                    prompt_tokens = (
+                        usage.get("prompt_tokens")
+                        or usage.get("input_tokens")
+                        or usage.get("total_tokens")
+                        or 0
+                    )
+                    with self._counter_lock:
+                        self.total_prompt_tokens += int(prompt_tokens)
+                        self.total_requests += 1
                     return data
                 if response.status_code in self.RETRYABLE_STATUS:
                     last_error = EmbeddingProviderError(
                         f"HTTP {response.status_code}: {response.text[:300]}"
                     )
+                    retry_after_header = response.headers.get("Retry-After")
+                    if retry_after_header:
+                        try:
+                            retry_after = float(retry_after_header)
+                        except ValueError:
+                            retry_after = None
                 else:
                     # Non-retryable (auth, bad model, ...): fail immediately.
                     raise EmbeddingProviderError(
@@ -143,9 +187,14 @@ class OpenAICompatibleEmbeddingProvider(BaseEmbeddingProvider):
                     )
             except requests.RequestException as exc:
                 last_error = exc
+            except ValueError as exc:
+                # Malformed JSON on a 200 (e.g. gateway HTML) — retryable.
+                last_error = exc
 
             if attempt < self.MAX_ATTEMPTS:
-                delay = self.RETRY_BACKOFF_SECONDS * attempt
+                delay = self.RETRY_BACKOFF_SECONDS * attempt * random.uniform(0.5, 1.5)
+                if retry_after is not None:
+                    delay = max(delay, min(retry_after, 60.0))
                 logger.warning(
                     "Embedding API attempt %d/%d failed (%s); retrying in %.1fs",
                     attempt, self.MAX_ATTEMPTS, last_error, delay,
@@ -181,6 +230,7 @@ def _build_nebius() -> NebiusEmbeddingProvider:
         base_url=settings.nebius_base_url,
         timeout_seconds=settings.embedding_timeout,
         dimensions=settings.embedding_dimensions or None,
+        provider_name="nebius",
     )
 
 
@@ -209,6 +259,10 @@ def build_remote_embedding_provider() -> BaseEmbeddingProvider | None:
         )
     provider = factory()
     # Pricing/ledger identity: which vendor serves this model — the same
-    # model name can be priced differently per provider.
-    provider.provider_name = provider_name
+    # model name can be priced differently per provider. Declared on the
+    # base provider; setattr keeps custom registry providers working.
+    try:
+        provider.provider_name = provider_name
+    except Exception:
+        pass
     return provider

@@ -59,7 +59,7 @@ python main.py
 ```
 uploaded → security_running → ingesting → available
                 │                                          (after ingestion completes)
-                ├──→ security_failed (quarantine/validate fail, R2 → security_failed/)
+                ├──→ security_failed (quarantine/validate fail, R2 → quarantined/)
                 └──→ uploaded (transient retry, max 5)
 ```
 
@@ -67,16 +67,23 @@ uploaded → security_running → ingesting → available
   PASS → `ingesting`; QUARANTINE/FAIL → `security_failed`; download hiccup → retry.
   Claims are atomic (`FOR UPDATE SKIP LOCKED`); a crashed worker's lease
   expires and the version is re-queued automatically.
-- **Ingestion stage**: Docling parse → page classification → selective OCR/VLM
-  fallbacks → PII/secret redaction → chunking → embedding → pgvector upsert.
+- **Ingestion stage**: Docling parse → page classification → selective fallbacks
+  (**OCR first, VLM escalation only** — never VLM-direct) → PII/secret redaction →
+  chunking → embedding → pgvector upsert.
   Lease-based jobs with exponential-backoff retries and dead-lettering.
   Completion writes `extraction_metrics` (engines used, VLM tokens per call,
   embedding tokens) to `document_versions.extraction_metrics` JSONB — and the
   embedding spend is ledgered to `ai_credit_usage` (task=`ingestion`,
-  attributed to the uploader) so org billing sees ingestion cost alongside
-  response-generation cost. Worker ingestion prices come from its own
-  `RAG_MODEL_PRICES` env (provider:model key); backend generation prices come
-  from the database model catalog, so keep the two price tables aligned.
+  attributed to the uploader) **only after ingestion completes successfully**,
+  so retries/lost-lease attempts are never double-charged. Worker and backend
+  both price from the shared `ai_model_catalog` table (provider:model).
+
+Object folders mirror status groups, not status values: `unprocessed/`
+(uploaded/security_*/ingesting), `quarantined/` (security_failed/
+processing_failed), `safe/` (available). Both entrypoints
+(`python main.py` and `python -m document_service.ingestion.pipeline`)
+use the same pipeline factory; run multiple `main.py` processes to scale
+out (claims are SKIP LOCKED-safe), sizing DB pools per process.
 
 ## Configuration (via `.env`)
 

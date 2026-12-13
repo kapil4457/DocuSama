@@ -1,14 +1,17 @@
 import re
 import stat
 import zipfile
-
 from pathlib import PurePosixPath
 
 from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
 
 
 class ZipSecurityError(Exception):
-    pass
+    """Raised on the first ZIP violation; ``checks`` carries partial results."""
+
+    def __init__(self, message, checks=None):
+        super().__init__(message)
+        self.checks = checks or {}
 
 
 class ZipSecurityValidator:
@@ -31,10 +34,14 @@ class ZipSecurityValidator:
         config: SecurityConfig = DEFAULT_CONFIG,
     ):
         self.config = config
+        # Partial checks of the most recent validate() call, so callers that
+        # catch ZipSecurityError can still surface structured results.
+        self.last_checks: dict = {}
 
     def validate(self, zf: zipfile.ZipFile) -> dict:
 
         checks = {}
+        self.last_checks = checks
 
         infos = zf.infolist()
 
@@ -120,8 +127,10 @@ class ZipSecurityValidator:
                     "ZIP uncompressed size exceeds limit"
                 )
 
-            # Compression ratio.
-            if info.file_size > 0:
+            # Compression ratio. Exempt small entries: tiny highly-compressible
+            # XML parts legitimately exceed the ratio, while the total/entry
+            # uncompressed-size caps above still bound zip-bomb risk.
+            if info.file_size > 1024 * 1024:
 
                 if info.compress_size == 0:
                     checks["compression_ratio"] = False

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +13,6 @@ from document_service.intelligence.canonical.elements import (
     ElementType,
 )
 from document_service.intelligence.canonical.page import CanonicalPage
-
 
 _LABEL_TYPES = {
     "title": ElementType.HEADING,
@@ -123,21 +122,48 @@ class CanonicalDocument:
     ) -> CanonicalDocument:
         """Map one complete DoclingDocument into the canonical model."""
         path = Path(source_path)
-        doc_id = hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:32]
+        # NOTE: the pipeline overwrites document_id with the real DB id; this
+        # standalone fallback must not depend on the (tempfile) resolved path,
+        # which differs on every ingestion run.
+        try:
+            _size = path.stat().st_size
+        except OSError:
+            _size = 0
+        doc_id = hashlib.sha256(f"{path.name}:{_size}".encode()).hexdigest()[:32]
         assets = getattr(image_result, "assets", []) if image_result else []
         asset_manifest = [a.to_dict() if hasattr(a, "to_dict") else dict(a) for a in assets]
 
         page_assets: dict[int, str] = {}
-        picture_assets: list[str] = []
-        table_assets: list[str] = []
+        picture_assets_by_index: dict[int, str] = {}
+        table_assets_by_index: dict[int, str] = {}
+        picture_assets_by_ref: dict[str, str] = {}
+        table_assets_by_ref: dict[str, str] = {}
+
+        def _asset_index(asset_id: str) -> int | None:
+            digits = ""
+            for ch in reversed(str(asset_id)):
+                if ch.isdigit():
+                    digits = ch + digits
+                else:
+                    break
+            return int(digits) if digits else None
+
         for asset in asset_manifest:
             asset_id = asset.get("asset_id")
             if asset.get("asset_type") == "page" and asset.get("page_numbers"):
                 page_assets[int(asset["page_numbers"][0])] = asset_id
             elif asset.get("asset_type") == "picture":
-                picture_assets.append(asset_id)
+                idx = _asset_index(asset_id)
+                if idx is not None:
+                    picture_assets_by_index[idx] = asset_id
+                if asset.get("item_ref"):
+                    picture_assets_by_ref[str(asset["item_ref"])] = asset_id
             elif asset.get("asset_type") == "table":
-                table_assets.append(asset_id)
+                idx = _asset_index(asset_id)
+                if idx is not None:
+                    table_assets_by_index[idx] = asset_id
+                if asset.get("item_ref"):
+                    table_assets_by_ref[str(asset["item_ref"])] = asset_id
 
         pages: dict[int, CanonicalPage] = {}
         for key, page_item in (getattr(docling_document, "pages", {}) or {}).items():
@@ -166,17 +192,24 @@ class CanonicalDocument:
             table_data = None
             asset_id = None
 
+            self_ref = getattr(item, "self_ref", None)
+            # Map assets by item identity first, then by export index — NOT
+            # by position among successful exports (a failed export would
+            # shift every later picture's asset onto the wrong element).
             if label == "table":
                 table_data = _table_to_dict(item)
-                if table_index < len(table_assets):
-                    asset_id = table_assets[table_index]
+                asset_id = (
+                    table_assets_by_ref.get(str(self_ref))
+                    if self_ref is not None else None
+                ) or table_assets_by_index.get(table_index + 1)
                 table_index += 1
             elif label == "picture":
-                if picture_index < len(picture_assets):
-                    asset_id = picture_assets[picture_index]
+                asset_id = (
+                    picture_assets_by_ref.get(str(self_ref))
+                    if self_ref is not None else None
+                ) or picture_assets_by_index.get(picture_index + 1)
                 picture_index += 1
 
-            self_ref = getattr(item, "self_ref", None)
             element_id = str(self_ref or f"element-{order:08d}")
             metadata = {
                 "docling_label": label,
@@ -191,9 +224,9 @@ class CanonicalDocument:
                 ],
             }
             if hasattr(item, "level"):
-                metadata["heading_level"] = getattr(item, "level")
+                metadata["heading_level"] = item.level
             if hasattr(item, "orig") and getattr(item, "orig", None):
-                metadata["original_text"] = getattr(item, "orig")
+                metadata["original_text"] = item.orig
 
             element = CanonicalElement(
                 element_id=element_id,

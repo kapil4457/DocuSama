@@ -12,8 +12,18 @@ from document_service.intelligence.canonical.document import CanonicalDocument
 
 
 def estimate_tokens(text: str) -> int:
-    """Cheap conservative estimate; replace with the embedding tokenizer if needed."""
-    return max(1, math.ceil(len(text) / 4)) if text else 0
+    """Cheap conservative estimate; replace with the embedding tokenizer if needed.
+
+    ASCII text averages ~4 chars/token in most BPE tokenizers, while
+    non-ASCII scripts (CJK, Indic, Arabic, emoji) average closer to
+    1 char/token — the old flat ``len/4`` undercounted those by 3-4x,
+    producing chunks that overflow downstream model windows.
+    """
+    if not text:
+        return 0
+    non_ascii = sum(1 for ch in text if ord(ch) > 127)
+    ascii_chars = len(text) - non_ascii
+    return max(1, math.ceil(ascii_chars / 4 + non_ascii))
 
 
 @dataclass(slots=True)

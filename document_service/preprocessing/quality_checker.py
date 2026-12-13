@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 
@@ -70,7 +71,10 @@ class ExtractionQualityChecker:
                 total_chars += len(element.text)
                 fingerprint = " ".join(element.text.casefold().split())
                 if len(fingerprint) >= 80:
-                    occurrences[fingerprint] += 1
+                    # Hash the fingerprint: keeping full text as Counter keys
+                    # doubles memory for long documents.
+                    key = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()[:16]
+                    occurrences[key] += 1
             elif element.element_type not in {ElementType.PICTURE, ElementType.TABLE}:
                 empty += 1
 

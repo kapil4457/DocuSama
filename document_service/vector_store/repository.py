@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import or_, select
+from document_service.database import SessionLocal
+from document_service.vector_store.models import VECTOR_DIMENSION, DocumentChunkRecord
+from sqlalchemy import or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from document_service.database import SessionLocal
-from document_service.vector_store.models import DocumentChunkRecord, VECTOR_DIMENSION
+logger = logging.getLogger(__name__)
 
 
 class VectorRepository:
@@ -39,8 +42,9 @@ class VectorRepository:
             # representation; callers treat zero-chunk ingestion as a failure
             # (completion policy) and the version stays as-is.
             return 0
+        now = datetime.now(UTC)
         rows = []
-        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
+        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
             if len(embedding) != self.expected_dimension:
                 raise ValueError(f"Expected {self.expected_dimension}-dimensional embedding")
             engine = source_engines[index] if source_engines else None
@@ -57,10 +61,36 @@ class VectorRepository:
                 "metadata_json": chunk.metadata,
                 "source_engine": engine,
                 "embedding": embedding,
+                "created_at": now,
+                # Backend AuditMixin columns — NOT NULL in the shared table
+                # with no server defaults (see vector_store/models.py).
+                # createdBy/modifiedBy are filled from the uploader below.
+                "createdAt": now,
+                "modifiedAt": now,
             })
 
         from sqlalchemy import delete
         with SessionLocal.begin() as session:
+            # Audit actor = the user who registered this version (fall back
+            # to the document creator, then the organisation id — the column
+            # has no FK, but anything else would fail the ingestion).
+            owner_row = session.execute(text("""
+                SELECT COALESCE(dv."createdBy", d."createdBy")
+                FROM document_versions AS dv
+                LEFT JOIN documents AS d ON d.id = dv."documentId"
+                WHERE dv."versionId" = :vid
+            """), {"vid": str(version_id)}).first()
+            uploader = owner_row[0] if owner_row and owner_row[0] else None
+            if uploader is None:
+                logger.warning(
+                    "No createdBy found for version %s; using organization_id as chunk audit actor",
+                    version_id,
+                )
+                uploader = organization_id
+            for row in rows:
+                row["createdBy"] = uploader
+                row["modifiedBy"] = uploader
+
             # Replace all vectors for this version atomically. This keeps
             # retries/re-ingestion from leaving old chunk rows behind.
             session.execute(delete(DocumentChunkRecord).where(
@@ -83,6 +113,8 @@ class VectorRepository:
                         "organization_id": statement.excluded.organization_id,
                         "workspace_id": statement.excluded.workspace_id,
                         "source_engine": statement.excluded.source_engine,
+                        "modifiedAt": statement.excluded.modifiedAt,
+                        "modifiedBy": statement.excluded.modifiedBy,
                     },
                 )
                 session.execute(statement)

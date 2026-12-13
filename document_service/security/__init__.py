@@ -1,6 +1,6 @@
-from .orchestrator import DocumentSecurityOrchestrator
-from .models import SecurityReport, SecurityCheckResult
 from .config import SecurityConfig
+from .models import SecurityCheckResult, SecurityReport
+from .orchestrator import DocumentSecurityOrchestrator
 
 __all__ = [
     "DocumentSecurityOrchestrator",

@@ -1,9 +1,8 @@
 from pathlib import Path
 
 from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
-from document_service.security.models import SecurityReport, SecurityCheckResult
+from document_service.security.models import SecurityCheckResult, SecurityReport
 from document_service.security.utils.streaming import inspect_file_stream
-
 
 MIME_EXTENSIONS = {
 
@@ -23,6 +22,12 @@ MIME_EXTENSIONS = {
     "text/markdown": {".md", ".markdown"},
     "text/html": {".html", ".htm"},
     "image/png": {".png"},
+
+    # Legacy OLE formats (defence in depth; production MediaType has no
+    # legacy entries yet, but direct validator use must still work).
+    "application/msword": {".doc"},
+    "application/vnd.ms-excel": {".xls"},
+    "application/vnd.ms-powerpoint": {".ppt"},
 }
 
 
@@ -38,6 +43,13 @@ MAGIC_BYTES = {
 
     "application/vnd.openxmlformats-officedocument.presentationml.presentation":
         b"PK\x03\x04",
+
+    "image/png": b"\x89PNG\r\n\x1a\n",
+
+    # OLE compound file signature
+    "application/msword": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+    "application/vnd.ms-excel": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+    "application/vnd.ms-powerpoint": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
 }
 
 

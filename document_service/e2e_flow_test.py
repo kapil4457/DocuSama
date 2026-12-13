@@ -19,22 +19,28 @@ Requires: document service deps, ClamAV container running, R2 credentials in .en
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 log = logging.getLogger("e2e")
 
-from document_service.database import get_db_sync
-from document_service.models import (
-    Document, DocumentVersion, DocumentVersionStatus, DocumentScope, MediaType,
-)
-from document_service.utils.object_storage import (
-    build_object_key, head_object, delete_object, get_object,
-)
-from document_service.config import get_settings
-
 import boto3
 from botocore.client import Config
+from document_service.config import get_settings
+from document_service.database import get_db_sync
+from document_service.models import (
+    Document,
+    DocumentScope,
+    DocumentVersion,
+    DocumentVersionStatus,
+    MediaType,
+)
+from document_service.utils.object_storage import (
+    build_object_key,
+    delete_object,
+    get_object,
+    head_object,
+)
 
 s = get_settings()
 s3 = boto3.client(
@@ -66,13 +72,13 @@ def cleanup_version(db, version_id: uuid.UUID, document_id: uuid.UUID):
                        "ingesting", "security_failed", "uploaded"):
             try:
                 delete_object(f"{folder}/{v.objectKey.split('/', 1)[1]}")
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("cleanup: delete_object(%s) failed (may not exist): %s", folder, exc)
         if v.objectKey:
             try:
                 delete_object(v.objectKey)
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("cleanup: delete_object(%s) failed (may not exist): %s", v.objectKey, exc)
         db.delete(v)
     if d:
         db.delete(d)
@@ -86,18 +92,22 @@ def run_case(db, name: str, content: bytes, expect_status: DocumentVersionStatus
     NOTE: expect_status is the status IMMEDIATELY after process_version().
     A clean document ends as INGESTING (not AVAILABLE) — it only becomes
     AVAILABLE after the separate ingestion pipeline claims and finishes it.
-    The R2 folder shift still mirrors the new status value (ingesting/).
+    R2 folders mirror status *groups* (ingesting -> unprocessed/,
+    security_failed -> quarantined/); expect_folder is that group name.
     """
     from document_service import main as svc
 
     org_id = uuid.UUID("3409d0ed-bbc8-447f-b1ec-df2d2ff33eaf")
+    actor_id = uuid.uuid4()  # AuditMixin createdBy/modifiedBy are NOT NULL (backend schema)
     doc = Document(workspaceId=None, scope=DocumentScope.GLOBAL, organizationId=org_id,
-                   document_name=name, createdAt=datetime.now(timezone.utc))
+                   document_name=name, createdAt=datetime.now(UTC),
+                   createdBy=actor_id, modifiedBy=actor_id, modifiedAt=datetime.now(UTC))
     db.add(doc)
     db.flush()
     ver = DocumentVersion(documentId=doc.id, status=DocumentVersionStatus.UPLOADED,
                           fileSize=len(content), mediaType=MediaType.TXT,
-                          createdAt=datetime.now(timezone.utc))
+                          createdAt=datetime.now(UTC),
+                          createdBy=actor_id, modifiedBy=actor_id, modifiedAt=datetime.now(UTC))
     db.add(ver)
     db.flush()
     key = build_object_key(str(org_id), str(doc.id), str(ver.versionId), "uploaded")
@@ -136,6 +146,9 @@ def run_case(db, name: str, content: bytes, expect_status: DocumentVersionStatus
         expected_key = build_object_key(str(org_id), str(doc.id), str(vid), expect_status.value)
         assert v2.objectKey == expected_key, f"objectKey={v2.objectKey}, expected {expected_key}"
         assert v2.storage_path == expected_key, "storage_path != objectKey"
+        assert expected_key.split("/", 1)[0] == expect_folder, (
+            f"folder={expected_key.split('/', 1)[0]}, expected {expect_folder}"
+        )
 
         # 3. file really is at the new key, really gone from the old one
         assert head_object(expected_key), f"file missing at new key {expected_key}"
@@ -169,11 +182,11 @@ def main():
         # Case 1: clean file -> INGESTING (the ingestion pipeline is a separate
         # stage; the version becomes AVAILABLE only after that worker finishes).
         run_case(db, "e2e_clean.txt", SAFE_CONTENT,
-                 DocumentVersionStatus.INGESTING, "ingesting", expect_reason=False)
+                 DocumentVersionStatus.INGESTING, "unprocessed", expect_reason=False)
 
         # Case 2: EICAR test file -> ClamAV INFECTED -> SECURITY_FAILED in quarantined/
         run_case(db, "e2e_eicar.txt", CLAMAV_TEST_FILE,
-                 DocumentVersionStatus.SECURITY_FAILED, "security_failed", expect_reason=True)
+                 DocumentVersionStatus.SECURITY_FAILED, "quarantined", expect_reason=True)
     finally:
         db.close()
     log.info("=== ALL END-TO-END CASES PASSED ===")

@@ -1,4 +1,4 @@
-from .models import DocumentChunkRecord, VECTOR_DIMENSION
+from .models import VECTOR_DIMENSION, DocumentChunkRecord
 
 __all__ = ["VectorRepository", "DocumentChunkRecord", "VECTOR_DIMENSION"]
 

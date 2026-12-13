@@ -1,9 +1,9 @@
+import os
+import threading
 from dataclasses import dataclass
 from enum import Enum
-import os
 
 import clamd
-
 from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
 
 
@@ -22,6 +22,11 @@ class AntivirusReport:
     signature: str | None = None
 
     reason: str | None = None
+
+    @property
+    def signature_version(self) -> str | None:
+        """Alias kept for orchestrator/metrics compatibility."""
+        return self.signature
 
 
 class ClamAVScanner:
@@ -44,11 +49,53 @@ class ClamAVScanner:
         # (correct for a natively-installed ClamAV daemon).
         self.shared_mount_host = shared_mount_host
         self.shared_mount_container = shared_mount_container
+        # One socket per thread (ClamdNetworkSocket is not shareable across
+        # concurrent scans); ping/version run once per connection instead of
+        # three round-trips per file.
+        self._local = threading.local()
+
+    def _get_client(self):
+        client = getattr(self._local, "client", None)
+        if client is None:
+            client = clamd.ClamdNetworkSocket(
+                host=self.host,
+                port=self.port,
+                timeout=self.timeout,
+            )
+            client.ping()
+            version = client.version()
+            if not version:
+                raise RuntimeError("ClamAV version unavailable")
+            self._local.client = client
+            self._local.version = version
+        return client
+
+    def _discard_client(self) -> None:
+        self._local.client = None
+        self._local.version = None
+
+    @property
+    def daemon_version(self) -> str | None:
+        return getattr(self._local, "version", None)
+
+    def ensure_ready(self) -> str:
+        """Boot-time readiness probe; raises RuntimeError when unavailable."""
+        client = self._get_client()
+        return self._local.version or client.version()
 
     def _translate_path(self, host_path: str) -> str:
-        """Translate Windows host path to container path (Docker deployment)."""
-        if self.shared_mount_host and host_path.startswith(self.shared_mount_host):
-            rel_path = os.path.relpath(host_path, self.shared_mount_host)
+        """Translate a host staging path to its in-container equivalent.
+
+        Uses normalised absolute paths with a real path-boundary check (the
+        previous raw ``startswith`` missed case/slash differences and could
+        match sibling prefixes like ``/scan2`` under ``/scan``).
+        """
+        if not self.shared_mount_host:
+            return host_path
+        host_root = os.path.normcase(os.path.abspath(self.shared_mount_host))
+        candidate = os.path.normcase(os.path.abspath(host_path))
+        if candidate == host_root or candidate.startswith(host_root + os.sep):
+            rel_path = os.path.relpath(candidate, host_root)
             return os.path.join(self.shared_mount_container, rel_path).replace("\\", "/")
         return host_path
 
@@ -59,20 +106,7 @@ class ClamAVScanner:
 
         try:
 
-            client = clamd.ClamdNetworkSocket(
-                host=self.host,
-                port=self.port,
-                timeout=self.timeout,
-            )
-
-            # Check daemon connectivity.
-            client.ping()
-
-            # Check antivirus engine availability.
-            version = client.version()
-
-            if not version:
-                raise RuntimeError("ClamAV version unavailable")
+            client = self._get_client()
 
             # Scan file using container path.
             result = client.scan(container_path)
@@ -110,6 +144,9 @@ class ClamAVScanner:
 
         except Exception as exc:
 
+            # Drop the (possibly wedged) per-thread socket so the next scan
+            # in this thread reconnects cleanly.
+            self._discard_client()
             return AntivirusReport(
                 status=AntivirusStatus.ERROR,
                 reason=str(exc),

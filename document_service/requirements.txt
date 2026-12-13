@@ -1,26 +1,20 @@
 # Document Service Dependencies
+# Keep in sync with [project] dependencies in pyproject.toml (single source of truth).
 
-# Core
 sqlalchemy>=2.0
 psycopg2-binary>=2.9
 python-dotenv>=1.0
 pydantic>=2.0
 pydantic-settings>=2.0
 boto3>=1.34
-
-# Security - Document validation
-pymupdf>=1.23.0          # PDF validation (fitz)
-defusedxml>=0.7.1        # Safe XML parsing for Office documents
-olefile>=0.46            # OLE compound file parsing (legacy Office)
-oletools>=0.60           # VBA macro detection in OLE files
-
-# Security - Antivirus
-clamd>=1.0.2             # ClamAV antivirus scanning
-
-# Utilities
-requests>=2.31           # HTTP downloads for R2
+PyMuPDF>=1.24
+defusedxml>=0.7.1
+olefile>=0.46
+oletools>=0.60
+clamd>=1.0.2
+requests>=2.31
 docling==2.151.1
-
 pgvector>=0.4.1,<1.0
 sentence-transformers>=5.1,<6.0
 Pillow>=10.0
+pytesseract>=0.3.13

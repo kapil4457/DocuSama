@@ -7,11 +7,12 @@ import logging
 import os
 import tempfile
 from dataclasses import asdict, dataclass, field
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
 from docling_core.types.doc import PictureItem, TableItem
+from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,9 @@ class ImageAsset:
     file_size_bytes: int
     sha256: str
     bounding_box: dict[str, Any] | None = None
+    # Docling item self_ref this asset was exported from (identity mapping
+    # for canonicalisation; None for page renders).
+    item_ref: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -146,10 +150,12 @@ class ImageProcessor:
                 if image is None:
                     result.warnings.append(f"{asset_type} {index}: image unavailable")
                     continue
+                item_ref = getattr(item, "self_ref", None)
                 self._save(
                     image, root, subdirectory,
                     f"{asset_type}_{index:06d}", asset_type,
                     page_numbers, bbox, result,
+                    item_ref=str(item_ref) if item_ref is not None else None,
                 )
             except Exception as exc:
                 logger.exception("Failed to export %s %s", asset_type, index)
@@ -165,6 +171,7 @@ class ImageProcessor:
         page_numbers: list[int],
         bbox: dict[str, Any] | None,
         result: ImageProcessingResult,
+        item_ref: str | None = None,
     ) -> None:
         if not isinstance(image, Image.Image):
             raise TypeError(f"Expected PIL Image, got {type(image).__name__}")
@@ -176,16 +183,18 @@ class ImageProcessor:
         target = directory / f"{stem}.png"
         temp_path: Path | None = None
         try:
+            # Encode once in memory: hash the exact bytes written instead of
+            # re-reading the finished file from disk.
+            buffer = BytesIO()
+            image.save(buffer, format="PNG")
+            payload = buffer.getvalue()
+            digest = hashlib.sha256(payload)
             with tempfile.NamedTemporaryFile(
                 mode="wb", suffix=".tmp", prefix=".asset-", dir=directory, delete=False
             ) as handle:
                 temp_path = Path(handle.name)
-            image.save(temp_path, format="PNG")
+                handle.write(payload)
             os.replace(temp_path, target)
-            digest = hashlib.sha256()
-            with target.open("rb") as handle:
-                for block in iter(lambda: handle.read(1024 * 1024), b""):
-                    digest.update(block)
             result.assets.append(ImageAsset(
                 asset_id=stem,
                 asset_type=asset_type,
@@ -194,9 +203,10 @@ class ImageProcessor:
                 page_numbers=page_numbers,
                 width=image.width,
                 height=image.height,
-                file_size_bytes=target.stat().st_size,
+                file_size_bytes=len(payload),
                 sha256=digest.hexdigest(),
                 bounding_box=bbox,
+                item_ref=item_ref,
             ))
         except Exception:
             if temp_path:

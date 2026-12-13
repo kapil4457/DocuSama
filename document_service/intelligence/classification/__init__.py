@@ -1,3 +1,3 @@
-from .page_classifier import PageClassifier, DocumentClassification, PageClassification, PageProcessingDecision
+from .page_classifier import DocumentClassification, PageClassification, PageClassifier, PageProcessingDecision
 
 __all__ = ["PageClassifier", "DocumentClassification", "PageClassification", "PageProcessingDecision"]

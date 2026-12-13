@@ -1,23 +1,55 @@
-# Document Service Background Task
-# Independent background worker for document processing
+# Document Service — Background Task
+# Independent background worker for document processing.
+# Single source of truth for dependencies (keep requirements.txt in sync).
 
-name: "document-service"
-version: "1.0.0"
-description: "Background worker for document processing - security checks, text extraction, chunking, embeddings"
-author: ""
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
 
-[tool.pip]
-# Core dependencies
+[project]
+name = "document-service"
+version = "1.0.0"
+description = "Background worker for document processing - security checks, text extraction, chunking, embeddings"
+requires-python = ">=3.11"
 dependencies = [
     "sqlalchemy>=2.0",
     "psycopg2-binary>=2.9",
     "python-dotenv>=1.0",
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
-    "PyMuPDF>=1.23",  # For PDF security checks
-    "pgvector>=0.2",   # For vector embeddings
+    "boto3>=1.34",
+    "PyMuPDF>=1.24",
+    "defusedxml>=0.7.1",
+    "olefile>=0.46",
+    "oletools>=0.60",
+    "clamd>=1.0.2",
+    "requests>=2.31",
+    "docling==2.151.1",
+    "pgvector>=0.4.1,<1.0",
+    "sentence-transformers>=5.1,<6.0",
+    "Pillow>=10.0",
+    "pytesseract>=0.3.13",
 ]
 
-[build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
+[tool.setuptools.packages.find]
+include = ["document_service*"]
+namespaces = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# E501 (line length) is not enforced yet — legacy modules predate the limit;
+# enable it incrementally per file as they are touched.
+select = ["F", "I", "UP", "B"]
+ignore = ["E501", "UP042"]  # UP042: (str, Enum) mixin semantics are load-bearing for SQLAlchemy enums
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_return_any = false

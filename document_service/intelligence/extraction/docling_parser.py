@@ -8,7 +8,6 @@ from pathlib import Path
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
-
 from document_service.intelligence.extraction.base import (
     BaseDocumentParser,
     DocumentExtractionError,
@@ -21,9 +20,15 @@ logger = logging.getLogger(__name__)
 class DoclingParser(BaseDocumentParser):
     """Convert a complete source file into one structured DoclingDocument."""
 
-    def __init__(self, images_scale: float = 1.0, ocr_enabled: bool = True):
+    def __init__(
+        self,
+        images_scale: float = 1.0,
+        ocr_enabled: bool = True,
+        max_file_size: int | None = None,
+    ):
         if images_scale <= 0:
             raise ValueError("images_scale must be positive")
+        self.max_file_size = max_file_size
 
         pdf_options = PdfPipelineOptions(
             do_ocr=ocr_enabled,
@@ -46,6 +51,11 @@ class DoclingParser(BaseDocumentParser):
             raise DocumentExtractionError(f"Input file not found: {source_path}")
         if source_path.stat().st_size == 0:
             raise DocumentExtractionError(f"Input file is empty: {source_path}")
+        if self.max_file_size and source_path.stat().st_size > self.max_file_size:
+            raise DocumentExtractionError(
+                f"Input file exceeds maximum processing size "
+                f"({source_path.stat().st_size} > {self.max_file_size} bytes): {source_path.name}"
+            )
 
         logger.info("Starting Docling conversion: %s", source_path.name)
         try:

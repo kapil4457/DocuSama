@@ -67,7 +67,7 @@ flowchart TB
 
   %% ============ STAGE 1: SECURITY ============
   subgraph SEC["Stage 1 — Security (process_version)"]
-    S1["claim: update_version_status<br/>(security_running)"] --> S2{"claim ok?<br/>(version exists, R2 move ok)"}
+    S1["claim: fetch_pending_versions<br/>(security_running, lease+fencing)"] --> S2{"claim ok?<br/>(version exists, R2 move ok)"}
     S2 -- no --> S2x(["return False — abort"])
     S2 -- yes --> S3{"version.storage_path<br/>set?"}
     S3 -- no --> S3x["FAIL: no storage path"]
@@ -122,8 +122,8 @@ flowchart TB
     S7 --> DEC
     S3x --> DEC
     S8 --> DEC
-    DEC -- "pass" --> D1["update_version_status(INGESTING)<br/>R2 → ingesting/ folder"]
-    DEC -- "quarantine" --> D2["SECURITY_FAILED + quarantine_reason<br/>R2 → security_failed/"]
+    DEC -- "pass" --> D1["update_version_status(INGESTING)<br/>R2 → unprocessed/ folder"]
+    DEC -- "quarantine" --> D2["SECURITY_FAILED + quarantine_reason<br/>R2 → quarantined/"]
     DEC -- "retry" --> D3{"retry_count >= 5?"}
     D3 -- yes --> D3x["SECURITY_FAILED<br/>(max transient retries)"]
     D3 -- no --> D4["UPLOADED, retry_count += 1<br/>R2 → uploaded/"]
@@ -317,7 +317,7 @@ flowchart TB
     A8 -- no --> A10["dead-letter:<br/>ingestion_dead_lettered_at set"]
   end
 
-  A5 --> A5c["credit ledger row:<br/>task=ingestion → ai_credit_usage<br/>(raw SQL; attributed to the uploader;<br/>worker RAG_MODEL_PRICES env; keep aligned with DB catalog)"]
+  A5 --> A5c["credit ledger row (only after mark_completed):<br/>task=ingestion → ai_credit_usage<br/>(raw SQL; attributed to the uploader;<br/>prices from shared ai_model_catalog)"]
   A5c --> DONE1(["version available — searchable"])
   A2x --> DONE2(["skip completion"])
   A9 --> LOOPQ(("re-claimed when<br/>next_retry_at due"))
@@ -435,8 +435,8 @@ run_security_checks_on_version(version, orchestrator):
   (temp file always unlinked; exception during check → FAIL "check error")
 
 decision by result["status"]:
-  PASS      → INGESTING  (R2 shift to ingesting/ folder)
-  QUARANTINE→ SECURITY_FAILED + quarantine_reason  (R2 → security_failed/)
+  PASS      → INGESTING  (R2 folder unprocessed/)
+  QUARANTINE→ SECURITY_FAILED + quarantine_reason  (R2 → quarantined/)
   RETRY:
     retry_count >= 5 → SECURITY_FAILED (max transient retries)
     else             → UPLOADED, retry_count += 1  (R2 → uploaded/)
@@ -636,7 +636,7 @@ uploaded ──security pass──▶ ingesting ──mark_completed──▶ av
    │      │ crash → security_pending (re-picked, idempotent)
    │      │
    └──▶ security_failed ◀── QUARANTINE / FAIL / retry budget exhausted
-          (quarantine_reason persisted; R2 → security_failed/)
+          (quarantine_reason persisted; R2 → quarantined/)
 
 ingestion side: ingesting → available | processing_failed (retry/dead-letter)
 available = terminal success; R2 folder mirrors status at all times.

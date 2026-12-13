@@ -54,6 +54,8 @@ class FallbackChunker:
 
         chunks: list[DocumentChunk] = []
         for index, segment in enumerate(segments):
+            if not segment.strip():
+                continue  # never emit empty chunks (embedding APIs reject them)
             chunks.append(DocumentChunk.create(
                 segment,
                 chunk_type,

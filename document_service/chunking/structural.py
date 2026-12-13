@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 from document_service.chunking.base import BaseChunker, DocumentChunk, estimate_tokens
 from document_service.chunking.fallback import FallbackChunker
 from document_service.chunking.tabular import TabularChunker
@@ -123,7 +125,12 @@ class StructuralChunker(BaseChunker):
                     self.min_chunk_chars > 0
                     and 0 < len(pending_text) < self.min_chunk_chars
                 )
-                if merge_pending:
+                if merge_pending and not element.table_data:
+                    # No table to attach the lead-in to: flush it as its own
+                    # chunk instead of silently dropping the text.
+                    flush()
+                    merge_pending = False
+                elif merge_pending:
                     buffer = []
                     current_elements = []
                     current_pages = set()
@@ -141,9 +148,9 @@ class StructuralChunker(BaseChunker):
                         "table_label": element.label,
                         "heading_path": current_heading_path(),
                         "table_context": pending_text if merge_pending else "",
-                        # CSV-fallback tables carry their own engine; Docling
-                        # tables default to docling's parser.
-                        "extraction": element.metadata.get("extraction") or {"engine": "docling"},
+                        # CSV-fallback tables carry their own engine; others
+                        # default to this document's actual parser.
+                        "extraction": element.metadata.get("extraction") or {"engine": document.parser_name or "docling"},
                     }))
                 continue
 
@@ -160,7 +167,7 @@ class StructuralChunker(BaseChunker):
                         "source_pages": sorted(element.page_numbers),
                         "asset_id": element.asset_id,
                         "label": element.label,
-                        "extraction": element.metadata.get("extraction") or {"engine": "docling"},
+                        "extraction": element.metadata.get("extraction") or {"engine": document.parser_name or "docling"},
                     }
                     chunks.extend(
                         self.fallback.split_text(
@@ -189,4 +196,14 @@ class StructuralChunker(BaseChunker):
                 current_extractions.append(element.metadata["extraction"])
 
         flush()
+        # Deterministic chunk ids (version + position + content): re-running
+        # ingestion on the same document reproduces the same ids, so upserts
+        # conflict-update in place and an embedding cache can key on them.
+        # Repeated identical texts at different positions stay distinct via
+        # the position component.
+        for index, chunk in enumerate(chunks):
+            digest = hashlib.sha256(
+                f"{document.version_id}:{index}:{chunk.text}".encode()
+            ).hexdigest()
+            chunk.chunk_id = digest[:32]
         return chunks

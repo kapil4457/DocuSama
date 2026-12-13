@@ -1,6 +1,8 @@
-from .base import FileSecurityCheck
-from document_service.security.models import SecurityReport, SecurityCheckResult
 from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from document_service.security.models import SecurityCheckResult, SecurityReport
+from document_service.security.utils.streaming import decode_text_bytes
+
+from .base import FileSecurityCheck
 
 
 class TextSecurityCheck(FileSecurityCheck):
@@ -35,29 +37,27 @@ class TextSecurityCheck(FileSecurityCheck):
 
         try:
 
-            with open(
-                file_path,
-                "r",
-                encoding="utf-8",
-                errors="strict",
-            ) as f:
+            # Accept the encodings the ingestion TextParser accepts (BOM'd
+            # UTF-16/32, UTF-8, cp1252) instead of rejecting them here.
+            with open(file_path, "rb") as f:
+                text, _encoding = decode_text_bytes(f.read())
 
-                for line in f:
+            for line in text.splitlines():
 
-                    line_count += 1
+                line_count += 1
 
-                    current_length = len(line)
+                current_length = len(line)
 
-                    max_line_length = max(
-                        max_line_length,
-                        current_length,
-                    )
+                max_line_length = max(
+                    max_line_length,
+                    current_length,
+                )
 
-                    if line_count > self.config.max_text_lines:
-                        raise ValueError("Maximum line count exceeded")
+                if line_count > self.config.max_text_lines:
+                    raise ValueError("Maximum line count exceeded")
 
-                    if current_length > self.config.max_line_length:
-                        raise ValueError("Maximum line length exceeded")
+                if current_length > self.config.max_line_length:
+                    raise ValueError("Maximum line length exceeded")
 
             checks["encoding"] = True
 
@@ -71,7 +71,7 @@ class TextSecurityCheck(FileSecurityCheck):
 
         except UnicodeDecodeError:
             checks["encoding"] = False
-            reasons.append("Invalid UTF-8 encoding")
+            reasons.append("Invalid text encoding")
 
         except ValueError as exc:
             checks["content_limits"] = False

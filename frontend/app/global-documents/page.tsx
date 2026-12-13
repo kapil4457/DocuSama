@@ -566,7 +566,10 @@ function GlobalUploadDialog({
           />
           <FileText className="size-6 text-zinc-400" />
           {items.length > 0 ? (
-            <span className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+            <span
+              className="max-w-full truncate text-sm font-medium text-zinc-950 dark:text-zinc-50"
+              title={items.length === 1 ? items[0].file.name : undefined}
+            >
               {items.length === 1 ? items[0].file.name : `${items.length} files selected`}
             </span>
           ) : (
@@ -596,7 +599,7 @@ function GlobalUploadDialog({
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-950 dark:text-zinc-50">
                   <FileText className="size-3.5 shrink-0 text-zinc-400" />
-                  <span className="truncate">{item.file.name}</span>
+                  <span className="min-w-0 truncate">{item.file.name}</span>
                 </span>
                 <span className="shrink-0 text-[11px] text-zinc-400">
                   {item.file.size > 1024 * 1024

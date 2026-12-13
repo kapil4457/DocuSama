@@ -4,24 +4,23 @@ from __future__ import annotations
 import logging
 import mimetypes
 from pathlib import Path
-from typing import Optional
 
 from document_service.security.config import SecurityConfig
 from document_service.security.models import (
     SecurityCheckResult,
     SecurityReport,
 )
-from document_service.security.validators.pdf import PDFSecurityCheck
+from document_service.security.scanners.antivirus import (
+    AntivirusStatus,
+    ClamAVScanner,
+)
+from document_service.security.validators.csv import CsvSecurityCheck
+from document_service.security.validators.html import HtmlSecurityCheck
 from document_service.security.validators.office import OfficeSecurityCheck
 from document_service.security.validators.ole import OLESecurityCheck
-from document_service.security.validators.csv import CsvSecurityCheck
-from document_service.security.validators.text import TextSecurityCheck
-from document_service.security.validators.html import HtmlSecurityCheck
+from document_service.security.validators.pdf import PDFSecurityCheck
 from document_service.security.validators.png import PngSecurityCheck
-from document_service.security.scanners.antivirus import (
-    ClamAVScanner,
-    AntivirusStatus,
-)
+from document_service.security.validators.text import TextSecurityCheck
 
 logger = logging.getLogger(__name__)
 
@@ -78,8 +77,8 @@ class DocumentSecurityOrchestrator:
 
     def __init__(
         self,
-        config: Optional[SecurityConfig] = None,
-        antivirus_scanner: Optional[ClamAVScanner] = None,
+        config: SecurityConfig | None = None,
+        antivirus_scanner: ClamAVScanner | None = None,
     ):
         self.config = config or SecurityConfig()
         self.antivirus_scanner = antivirus_scanner
@@ -92,8 +91,8 @@ class DocumentSecurityOrchestrator:
     def inspect(
         self,
         file_path: str,
-        mime_type: Optional[str] = None,
-        filename: Optional[str] = None,
+        mime_type: str | None = None,
+        filename: str | None = None,
     ) -> SecurityReport:
         """
         Inspect an uploaded document.
@@ -218,6 +217,11 @@ class DocumentSecurityOrchestrator:
             validation_result, "details", {}
         )
 
+        # Propagate the streaming sha256/size so callers can persist the
+        # document hash (document_versions.hash) from the same pass.
+        result_sha256 = getattr(validation_result, "sha256", None)
+        result_file_size = getattr(validation_result, "file_size", None) or actual_size
+
         if validation_result.result != SecurityCheckResult.PASS:
             return self._report(
                 validation_result.result,
@@ -229,6 +233,9 @@ class DocumentSecurityOrchestrator:
                 checks,
                 details,
                 file_path,
+                sha256=result_sha256,
+                file_size=result_file_size,
+                mime_type=mime_type,
             )
 
         # -------------------------------------------------
@@ -247,7 +254,8 @@ class DocumentSecurityOrchestrator:
                         file_path,
                     )
 
-                checks["antivirus"] = False
+                # Optional + absent: omit the check key rather than recording
+                # a False that reads as a failed check on a PASS report.
                 details["antivirus"] = "Skipped: scanner not configured."
 
             else:
@@ -323,7 +331,6 @@ class DocumentSecurityOrchestrator:
                     file_path,
                 )
 
-            checks["antivirus"] = False
             details["antivirus"] = "Disabled by configuration."
 
         # -------------------------------------------------
@@ -335,6 +342,9 @@ class DocumentSecurityOrchestrator:
             checks,
             details,
             file_path,
+            sha256=result_sha256,
+            file_size=result_file_size,
+            mime_type=mime_type,
         )
 
     @staticmethod
@@ -344,17 +354,18 @@ class DocumentSecurityOrchestrator:
         checks: dict,
         details: dict,
         file_path: str,
+        sha256: str | None = None,
+        file_size: int | None = None,
+        mime_type: str | None = None,
     ) -> SecurityReport:
-        """
-        Build the final security report.
-
-        Adapt field names here if your SecurityReport dataclass
-        uses a slightly different schema.
-        """
+        """Build the final security report."""
         return SecurityReport(
             result=status,
             reason=reason,
             checks=checks,
             details=details,
             file_path=file_path,
+            mime_type=mime_type,
+            file_size=file_size,
+            sha256=sha256,
         )

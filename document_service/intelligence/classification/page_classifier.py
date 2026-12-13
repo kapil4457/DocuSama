@@ -119,16 +119,33 @@ class PageClassifier:
         for page_no in page_numbers:
             generic = locations.get(page_no)
             pdf = pdf_pages.get(page_no)
-            text_chars = pdf.text_char_count if pdf else (generic.text_char_count if generic else 0)
-            words = pdf.word_count if pdf else (generic.word_count if generic else 0)
-            tables = pdf.table_count if pdf else (generic.table_count if generic else 0)
-            pictures = pdf.picture_count if pdf else (generic.picture_count if generic else 0)
+            # Take the best count across both profiles per field instead of
+            # blindly preferring the PDF profile: a zero PDF count must not
+            # hide healthy generic extraction (needless OCR/VLM spend).
+            text_chars = max(
+                pdf.text_char_count if pdf else 0,
+                generic.text_char_count if generic else 0,
+            )
+            words = max(
+                pdf.word_count if pdf else 0,
+                generic.word_count if generic else 0,
+            )
+            tables = max(
+                pdf.table_count if pdf else 0,
+                generic.table_count if generic else 0,
+            )
+            pictures = max(
+                pdf.picture_count if pdf else 0,
+                generic.picture_count if generic else 0,
+            )
             page_image = (
-                (pdf.has_page_image if pdf else bool(generic.has_page_image if generic else False))
+                bool(pdf.has_page_image if pdf else False)
+                or bool(generic.has_page_image if generic else False)
                 or page_no in page_image_numbers
             )
             picture_image = (
-                bool(pdf.picture_image_count if pdf else (generic.picture_image_ref_count if generic else 0))
+                bool(pdf.picture_image_count if pdf else 0)
+                or bool(generic.picture_image_ref_count if generic else 0)
                 or page_no in picture_image_numbers
             )
 

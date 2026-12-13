@@ -13,13 +13,17 @@ place that needs touching to add another vendor.
 from __future__ import annotations
 
 import base64
+import inspect
 import logging
 import mimetypes
+import random
+import threading
 import time
 from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from io import BytesIO
 from pathlib import Path
-from typing import Callable
 
 import requests
 
@@ -76,17 +80,31 @@ class BaseVisionProvider(ABC):
     """Interface every OCR/VLM fallback provider must satisfy."""
 
     @abstractmethod
-    def describe_image(self, image_path: Path, prompt: str) -> str:
+    def describe_image(self, image_path: Path, prompt: str, action: str | None = None) -> str:
         """Send one image + prompt to the provider and return its text output."""
         raise NotImplementedError
 
+    def _describe(self, image_path: Path, prompt: str, action: str) -> str:
+        """Call describe_image with an explicit action when it accepts one
+        (legacy two-argument overrides keep working unchanged)."""
+        try:
+            params = inspect.signature(self.describe_image).parameters
+            accepts_action = "action" in params or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+            )
+        except (TypeError, ValueError):
+            accepts_action = False
+        if accepts_action:
+            return self.describe_image(Path(image_path), prompt, action=action)
+        return self.describe_image(Path(image_path), prompt)
+
     def ocr_processor(self, image_path: Path) -> str:
-        """Router seam: transcribe a page image verbatim."""
-        return self.describe_image(Path(image_path), OCR_PROMPT)
+        """Transcribe seam (used ONLY as the tiered-OCR VLM escalation)."""
+        return self._describe(Path(image_path), OCR_PROMPT, "ocr_retry")
 
     def vision_processor(self, image_path: Path) -> str:
-        """Router seam: describe a page/picture image."""
-        return self.describe_image(Path(image_path), VISION_PROMPT)
+        """Describe seam (used ONLY as the tiered-OCR VLM escalation)."""
+        return self._describe(Path(image_path), VISION_PROMPT, "vision_review")
 
 
 class OpenAICompatibleVisionProvider(BaseVisionProvider):
@@ -109,6 +127,7 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
         model: str,
         timeout_seconds: float = 120.0,
         max_tokens: int = 2048,
+        max_image_dimension: int = 2000,
     ) -> None:
         base_url = (base_url or "").rstrip("/")
         if not base_url:
@@ -122,17 +141,46 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
         self.model = model
         self.timeout_seconds = float(timeout_seconds)
         self.max_tokens = int(max_tokens)
-        self._session = requests.Session()
+        self.max_image_dimension = int(max_image_dimension or 2000)
+        # Test/manual injection point: when set, _get_session returns it.
+        self._session = None
+        self._session_local = threading.local()
+        self._calls_lock = threading.Lock()
         # Every call (success or failure) appends a record here; the pipeline
         # turns them into extraction_metrics after routing.
         self.calls: list[VisionCallRecord] = []
 
+    def _get_session(self):
+        if self._session is not None:
+            return self._session
+        session = getattr(self._session_local, "session", None)
+        if session is None:
+            session = requests.Session()
+            self._session_local.session = session
+        return session
+
+    def calls_count(self) -> int:
+        with self._calls_lock:
+            return len(self.calls)
+
+    def calls_since(self, start: int) -> list[VisionCallRecord]:
+        """Thread-safe copy of calls[start:]."""
+        with self._calls_lock:
+            return list(self.calls[start:])
+
+    def discard_calls(self, count: int) -> None:
+        """Drop the first ``count`` call records (bounded-memory pruning)."""
+        with self._calls_lock:
+            if count > 0:
+                del self.calls[:count]
+
     # -- BaseVisionProvider -------------------------------------------------
 
-    def describe_image(self, image_path: Path, prompt: str) -> str:
+    def describe_image(self, image_path: Path, prompt: str, action: str | None = None) -> str:
         image_path = Path(image_path)
         if not image_path.is_file():
             raise VisionProviderError(f"Image not found: {image_path}")
+        resolved_action = action or ("ocr_retry" if "Transcribe" in prompt else "vision_review")
 
         payload = {
             "model": self.model,
@@ -150,11 +198,13 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
         }
 
         last_error: Exception | None = None
+        retry_after: float | None = None
         started = time.perf_counter()
         usage: dict = {}
         for attempt in range(1, self.MAX_ATTEMPTS + 1):
+            retry_after = None
             try:
-                response = self._session.post(
+                response = self._get_session().post(
                     f"{self.base_url}/chat/completions",
                     json=payload,
                     headers={
@@ -168,12 +218,19 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
                     usage = body.get("usage") or {}
                     text = self._extract_text(body)
                     self._record(image_path, prompt, "ok", started,
-                                 image_path.stat().st_size, len(text), usage)
+                                 image_path.stat().st_size, len(text), usage,
+                                 action=resolved_action)
                     return text
                 if response.status_code in self.RETRYABLE_STATUS:
                     last_error = VisionProviderError(
                         f"HTTP {response.status_code}: {response.text[:300]}"
                     )
+                    retry_after_header = response.headers.get("Retry-After")
+                    if retry_after_header:
+                        try:
+                            retry_after = float(retry_after_header)
+                        except ValueError:
+                            retry_after = None
                 else:
                     # Non-retryable (auth, bad request, ...): fail immediately.
                     raise VisionProviderError(
@@ -181,15 +238,19 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
                     )
             except requests.RequestException as exc:
                 last_error = exc
-            except VisionProviderError:
-                # Includes the non-retryable raise above: record and re-raise.
+            except VisionProviderError as exc:
+                # Includes the non-retryable raise above: record the actual
+                # error (status/body) and re-raise — never lose it to a
+                # generic "request rejected" string.
                 self._record(image_path, prompt, "error", started,
                              image_path.stat().st_size if image_path.is_file() else 0,
-                             0, usage, str(last_error or "request rejected"))
+                             0, usage, str(exc), action=resolved_action)
                 raise
 
             if attempt < self.MAX_ATTEMPTS:
-                delay = self.RETRY_BACKOFF_SECONDS * attempt
+                delay = self.RETRY_BACKOFF_SECONDS * attempt * random.uniform(0.5, 1.5)
+                if retry_after is not None:
+                    delay = max(delay, min(retry_after, 60.0))
                 logger.warning(
                     "Vision provider attempt %d/%d failed (%s); retrying in %.1fs",
                     attempt, self.MAX_ATTEMPTS, last_error, delay,
@@ -198,7 +259,7 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
 
         self._record(image_path, prompt, "error", started,
                      image_path.stat().st_size if image_path.is_file() else 0,
-                     0, usage, str(last_error))
+                     0, usage, str(last_error), action=resolved_action)
         raise VisionProviderError(
             f"Vision request failed after {self.MAX_ATTEMPTS} attempts: {last_error}"
         ) from last_error
@@ -215,29 +276,55 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
         chars_output: int,
         usage: dict,
         error_message: str | None = None,
+        action: str | None = None,
     ) -> None:
         """Append one VisionCallRecord; never let metrics break extraction."""
         try:
-            self.calls.append(VisionCallRecord(
+            record = VisionCallRecord(
                 image_path=str(image_path),
-                action="ocr_retry" if "Transcribe" in prompt else "vision_review",
+                action=action or ("ocr_retry" if "Transcribe" in prompt else "vision_review"),
                 model=self.model,
                 status=status,
                 latency_ms=int((time.perf_counter() - started) * 1000),
                 image_bytes=image_bytes,
                 chars_output=chars_output,
-                prompt_tokens=usage.get("prompt_tokens"),
-                completion_tokens=usage.get("completion_tokens"),
+                prompt_tokens=usage.get("prompt_tokens") or usage.get("input_tokens"),
+                completion_tokens=usage.get("completion_tokens") or usage.get("output_tokens"),
                 total_tokens=usage.get("total_tokens"),
                 error_message=error_message,
-            ))
+            )
+            with self._calls_lock:
+                self.calls.append(record)
         except Exception:
             logger.exception("Failed to record vision call metrics")
 
-    @staticmethod
-    def _data_url(image_path: Path) -> str:
+    def _data_url(self, image_path: Path) -> str:
+        """Base64 data URL, downscaled/JPEG-recompressed when oversized.
+
+        Full-resolution page PNGs are multi-MB (and +33% after base64);
+        capping the long edge and re-encoding as JPEG keeps payloads sane
+        without materially affecting legibility for transcription.
+        """
+        raw = image_path.read_bytes()
         mime = mimetypes.guess_type(image_path.name)[0] or "image/png"
-        encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+        payload = raw
+        try:
+            from PIL import Image
+
+            with Image.open(BytesIO(raw)) as image:
+                width, height = image.size
+                if max(width, height) > self.max_image_dimension or len(raw) > 512 * 1024:
+                    image.thumbnail((self.max_image_dimension, self.max_image_dimension))
+                    if image.mode != "RGB":
+                        image = image.convert("RGB")
+                    buffer = BytesIO()
+                    image.save(buffer, format="JPEG", quality=85)
+                    payload = buffer.getvalue()
+                    mime = "image/jpeg"
+        except Exception:
+            logger.debug("Image downscale skipped for %s; sending original", image_path)
+            payload = raw
+        encoded = base64.b64encode(payload).decode("ascii")
         return f"data:{mime};base64,{encoded}"
 
     def _extract_text(self, body: dict) -> str:
@@ -292,8 +379,9 @@ def _register_nebius() -> NebiusVisionProvider:
         api_key=settings.nebius_api_key,
         model=settings.nebius_vision_model,
         base_url=settings.nebius_base_url,
-        timeout_seconds=settings.fallback_timeout,
-        max_tokens=settings.fallback_max_tokens,
+        timeout_seconds=getattr(settings, "fallback_timeout", 120.0),
+        max_tokens=getattr(settings, "fallback_max_tokens", 2048),
+        max_image_dimension=getattr(settings, "fallback_max_image_dimension", 2000),
     )
 
 

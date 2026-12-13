@@ -31,15 +31,32 @@ class SecretScanReport:
         }
 
 
+def _non_overlapping(findings: list[SecretFinding]) -> list[SecretFinding]:
+    """Greedily keep the earliest (then longest) match per span; see PIIDetector."""
+    ordered = sorted(findings, key=lambda f: (f.start, -(f.end - f.start)))
+    accepted: list[SecretFinding] = []
+    last_end = -1
+    for finding in ordered:
+        if finding.start >= last_end:
+            accepted.append(finding)
+            last_end = finding.end
+    return accepted
+
+
 class SecretsScanner:
     """Detect common API keys and private-key material using patterns."""
 
     PATTERNS = {
-        "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+        "private_key": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?-----END PGP PRIVATE KEY BLOCK-----"),
         "aws_access_key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
         "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+        "github_fine_grained": re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"),
+        "openai_key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"),
+        "google_api_key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+        "slack_token": re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+        "jwt": re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
         "bearer_token": re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}", re.I),
-        "credential_assignment": re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]\s*['\"]?[^\s'\"]{8,}"),
+        "credential_assignment": re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|client[_-]?secret|password|secret|auth[_-]?token|token)\s*[:=]\s*['\"]?[^\s'\"]{8,}"),
     }
 
     def scan_document(self, document: CanonicalDocument, redact: bool = True) -> SecretScanReport:
@@ -48,16 +65,30 @@ class SecretsScanner:
 
         def scan_value(value: str, element_id: str) -> str:
             nonlocal findings, counts
-            local: list[SecretFinding] = []
+            raw: list[SecretFinding] = []
             for category, pattern in self.PATTERNS.items():
                 for match in pattern.finditer(value):
-                    local.append(SecretFinding(category, element_id, match.start(), match.end()))
-                    counts[category] = counts.get(category, 0) + 1
+                    raw.append(SecretFinding(category, element_id, match.start(), match.end()))
+            local = _non_overlapping(raw)
+            for finding in local:
+                counts[finding.category] = counts.get(finding.category, 0) + 1
             findings.extend(local)
             if redact and local:
                 for finding in sorted(local, key=lambda f: f.start, reverse=True):
                     value = value[:finding.start] + finding.replacement + value[finding.end:]
             return value
+
+        def scan_obj(obj, element_id: str):
+            """Recursively scan/redact every string inside metadata values."""
+            if isinstance(obj, str):
+                return scan_value(obj, element_id)
+            if isinstance(obj, list):
+                return [scan_obj(item, element_id) for item in obj]
+            if isinstance(obj, dict):
+                for key in list(obj.keys()):
+                    obj[key] = scan_obj(obj[key], f"{element_id}:{key}")
+                return obj
+            return obj
 
         for element in document.elements:
             if element.text:
@@ -73,6 +104,19 @@ class SecretsScanner:
                 element.metadata["original_text"] = scan_value(
                     original, f"{element.element_id}:original_text"
                 )
+            for key in list(element.metadata.keys()):
+                if key == "original_text":
+                    continue
+                element.metadata[key] = scan_obj(
+                    element.metadata[key], f"{element.element_id}:meta:{key}"
+                )
+
+        for key in list(document.metadata.keys()):
+            if key in ("pii_detection", "secret_scan", "normalization"):
+                continue
+            document.metadata[key] = scan_obj(
+                document.metadata[key], f"<document>:metadata:{key}"
+            )
 
         document.metadata["secret_scan"] = {
             "finding_count": len(findings),

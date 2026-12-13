@@ -1,7 +1,7 @@
 from .antivirus import (
-    ClamAVScanner,
     AntivirusReport,
     AntivirusStatus,
+    ClamAVScanner,
 )
 
 __all__ = [

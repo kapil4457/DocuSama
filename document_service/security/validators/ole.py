@@ -1,10 +1,10 @@
-import olefile
-
-from oletools.olevba import VBA_Parser
+# olefile/oletools are imported lazily inside the inspect methods so that
+# importing the orchestrator (which imports this module) stays cheap and
+# cannot fail at startup when the optional legacy-OLE deps are absent.
+from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from document_service.security.models import SecurityCheckResult, SecurityReport
 
 from .base import FileSecurityCheck
-from document_service.security.models import SecurityReport, SecurityCheckResult
-from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
 
 
 class OLESecurityCheck(FileSecurityCheck):
@@ -16,6 +16,8 @@ class OLESecurityCheck(FileSecurityCheck):
         super().__init__(config)
 
     def _inspect_structure(self, file_path: str):
+
+        import olefile
 
         with olefile.OleFileIO(file_path) as ole:
 
@@ -53,6 +55,8 @@ class OLESecurityCheck(FileSecurityCheck):
             }
 
     def _inspect_vba(self, file_path: str):
+
+        from oletools.olevba import VBA_Parser
 
         parser = VBA_Parser(file_path)
 

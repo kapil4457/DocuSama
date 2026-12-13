@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import shutil
 import socket
 import tempfile
 import threading
@@ -12,25 +14,27 @@ import time
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
 from document_service.chunking.structural import StructuralChunker
 from document_service.chunking.tabular import TabularChunker
 from document_service.embeddings.embedding_manager import EmbeddingManager
+from document_service.ingestion.state_manager import IngestionJob, IngestionStateManager
 from document_service.intelligence.canonical.document import CanonicalDocument
 from document_service.intelligence.canonical.elements import CanonicalElement, ElementType
 from document_service.intelligence.canonical.page import CanonicalPage
 from document_service.intelligence.classification.page_classifier import (
-    PageClassifier,
     DocumentClassification,
+    PageClassifier,
 )
+from document_service.intelligence.extraction.base import DocumentExtractionError
 from document_service.intelligence.extraction.docling_parser import DoclingParser
-from document_service.intelligence.extraction.image_processor import ImageProcessor, ImageProcessingResult
-from document_service.intelligence.routing.extraction_router import ExtractionRoutingResult
+from document_service.intelligence.extraction.image_processor import ImageProcessingResult, ImageProcessor
 from document_service.intelligence.profiling.document_profiler import DocumentProfiler
 from document_service.intelligence.profiling.pdf_profiler import PDFProfiler
-from document_service.intelligence.routing.extraction_router import ExtractionRouter
+from document_service.intelligence.routing.extraction_router import ExtractionRouter, ExtractionRoutingResult
 from document_service.preprocessing.normalizer import TextNormalizer
 from document_service.preprocessing.pii_detector import PIIDetector
 from document_service.preprocessing.quality_checker import (
@@ -38,7 +42,6 @@ from document_service.preprocessing.quality_checker import (
     QualityIssue,
 )
 from document_service.preprocessing.secrets_scanner import SecretsScanner
-from document_service.ingestion.state_manager import IngestionJob, IngestionStateManager
 from document_service.vector_store.repository import VectorRepository
 
 logger = logging.getLogger(__name__)
@@ -105,11 +108,22 @@ class IngestionPipeline:
         state_manager: IngestionStateManager | None = None,
         artifact_root: Path | str | None = None,
     ) -> None:
-        self.parser = parser or DoclingParser()
+        from document_service.config import get_settings
+
+        _settings = get_settings()
+        self.parser = parser or DoclingParser(
+            max_file_size=int(_settings.max_processing_size or 0) or None
+        )
         self.image_processor = image_processor or ImageProcessor()
         self.document_profiler = document_profiler or DocumentProfiler()
-        self.pdf_profiler = pdf_profiler or PDFProfiler()
-        self.classifier = classifier or PageClassifier()
+        self.pdf_profiler = pdf_profiler or PDFProfiler(
+            min_text_chars=int(_settings.classifier_min_text_chars)
+        )
+        self.classifier = classifier or PageClassifier(
+            min_text_chars=int(_settings.classifier_min_text_chars),
+            visual_text_threshold=int(_settings.classifier_visual_text_threshold),
+            picture_threshold=int(_settings.classifier_picture_threshold),
+        )
         self.router = router or ExtractionRouter()
         self.normalizer = normalizer or TextNormalizer()
         self.quality_checker = quality_checker or ExtractionQualityChecker()
@@ -120,29 +134,29 @@ class IngestionPipeline:
         # min_chunk_chars is passed down so a short lead-in paragraph directly
         # before a table merges into the table chunk instead of being emitted
         # (and then dropped) as an ultra-short standalone chunk.
-        from document_service.config import get_settings
         self.structural_chunker = structural_chunker or StructuralChunker(
             tabular_chunker=tabular_chunker,
-            min_chunk_chars=max(0, int(get_settings().min_chunk_chars)),
+            min_chunk_chars=max(0, int(_settings.min_chunk_chars)),
         )
         self.tabular_chunker = self.structural_chunker.tabular
         self.embedding_manager = embedding_manager
         self.vector_repository = vector_repository
         self.state_manager = state_manager or IngestionStateManager()
         self.artifact_root = Path(
-            artifact_root or os.getenv(
-                "DOCUSAMA_DERIVED_ROOT",
-                str(Path(__file__).resolve().parents[1] / "derived"),
-            )
+            artifact_root
+            or os.getenv("DOCUSAMA_DERIVED_ROOT")
+            or _settings.derived_root
+            or str(Path(__file__).resolve().parents[1] / "derived")
         )
 
         if (self.embedding_manager is None) != (self.vector_repository is None):
             raise ValueError(
                 "Provide both embedding_manager and vector_repository, or neither."
             )
-        # Per-document usage tracking (set around router.route in process_file)
-        self._usage_delta: dict[str, int] = {}
-        self._document_vision_calls: list = []
+        # NOTE: no per-document mutable state lives on the instance (vision
+        # records / embedding deltas are locals in process_file), so a
+        # pipeline instance's process_file is safe to run concurrently
+        # across documents in separate processes.
 
     def process_file(
         self,
@@ -158,8 +172,31 @@ class IngestionPipeline:
         path = Path(source_path)
         version_text = str(version_id) if version_id else None
         document_text = str(document_id)
-        artifact_dir = self.artifact_root / (version_text or uuid.uuid4().hex)
+
+        # Fail fast on permanent/config errors BEFORE any paid parse/VLM/
+        # embedding work (these previously burned a full pipeline run).
+        if self.embedding_manager is not None and self.vector_repository is not None and organization_id is None:
+            raise ValueError("organization_id is required for tenant-safe vector indexing")
+        from document_service.config import get_settings as _get_settings
+
+        _max_processing = int(_get_settings().max_processing_size or 0)
+        if _max_processing > 0 and path.is_file() and path.stat().st_size > _max_processing:
+            raise ValueError(
+                f"Input file exceeds maximum processing size ({path.stat().st_size} > {_max_processing} bytes)"
+            )
+
+        _segment = re.sub(r"[^A-Za-z0-9._-]", "_", version_text or uuid.uuid4().hex)
+        if _segment in ("", ".", ".."):
+            _segment = uuid.uuid4().hex
+        artifact_dir = self.artifact_root / _segment
         artifact_dir.mkdir(parents=True, exist_ok=True)
+        # Drop stale exported images from a previous attempt of this version
+        # (a retry that yields fewer pages must not leave orphan page_*.png).
+        _stale_images = artifact_dir / "images"
+        if _stale_images.is_dir():
+            shutil.rmtree(_stale_images, ignore_errors=True)
+
+        vision_records: list = []
 
         if path.suffix.lower() == ".txt":
             # Standalone TXT is not listed as a native Docling input format;
@@ -216,20 +253,18 @@ class IngestionPipeline:
                 pdf_profile,
                 image_result=images,
             )
-            # Snapshot provider state before routing: only needed to attribute
-            # THIS document's vision calls (drained below). Embedding usage is
-            # measured separately, immediately around embed_chunks — the
-            # routing-time snapshot would not include the embedding calls,
-            # which happen later in indexing.
-            usage_before = self._provider_usage_snapshot()
+            # Attribute THIS document's vision calls via an explicit provider
+            # reference + call-count snapshot (tiered OCR escalations record
+            # on the same provider). Records are locals — no instance state.
+            _vision_provider = self._vision_provider()
+            _vision_before = self._vision_call_count(_vision_provider)
             routing = self.router.route(
                 source_path=path,
                 classification=classification,
                 image_result=images,
                 docling_document=extraction.document,
             )
-            # Keep only THIS document's vision calls for attribution.
-            self._document_vision_calls = self._drain_vision_calls(usage_before)
+            vision_records = self._drain_vision_calls_from(_vision_provider, _vision_before)
             canonical = CanonicalDocument.from_docling(
                 extraction.document,
                 source_path=path,
@@ -245,7 +280,7 @@ class IngestionPipeline:
         canonical.file_name = display_name or path.name
         self._merge_fallback_content(canonical, routing)
         profile_data = profile.to_dict() if hasattr(profile, "to_dict") else profile
-        extraction_metrics = self._build_extraction_metrics(routing, parser_name)
+        extraction_metrics = self._build_extraction_metrics(routing, parser_name, vision_records)
         canonical.metadata.update({
             "document_profile": profile_data,
             "classification": classification.to_dict(),
@@ -305,15 +340,15 @@ class IngestionPipeline:
             source_engines.append(str(extraction_meta.get("engine", parser_name)))
 
         indexed_count = 0
+        embedding_delta: dict[str, int] = {}
         if self.embedding_manager and self.vector_repository:
-            if organization_id is None:
-                raise ValueError("organization_id is required for tenant-safe vector indexing")
+            # (organization_id presence was checked before any paid work.)
             # Embedding usage: snapshot immediately around embed_chunks so the
             # delta reflects exactly THIS document's embedding calls.
-            embed_before = self._provider_usage_snapshot()
+            embed_before = self._embedding_usage_snapshot()
             embeddings = self.embedding_manager.embed_chunks(chunks)
-            embed_after = self._provider_usage_snapshot()
-            self._usage_delta = {
+            embed_after = self._embedding_usage_snapshot()
+            embedding_delta = {
                 key: embed_after.get(key, 0) - embed_before.get(key, 0)
                 for key in embed_after
             }
@@ -327,37 +362,27 @@ class IngestionPipeline:
                 source_engines=source_engines,
             )
 
-        # Embedding usage metrics — PER-DOCUMENT DELTA (review finding #7):
-        # the provider is long-lived across batch jobs, so read the before/after
-        # snapshot taken around this document, not cumulative counters.
+        # Embedding usage metrics — PER-DOCUMENT DELTA: the provider is
+        # long-lived across batch jobs, so use the before/after snapshot
+        # taken around THIS document, not cumulative counters. Totals are
+        # ASSIGNED the delta (the old setdefault kept 0 / the previous
+        # document's figure). AI credits are deliberately NOT ledgered here:
+        # run_worker_once ledgers only after mark_completed succeeds, so
+        # retries and lost-lease attempts are never double-charged.
         provider = getattr(self.embedding_manager, "provider", None)
         if provider is not None and hasattr(provider, "total_prompt_tokens"):
-            delta = getattr(self, "_usage_delta", {}) or {}
-            embedding_metrics = {
+            delta = embedding_delta or {}
+            extraction_metrics["engines"].append({
+                "engine": "remote_embeddings",
                 "provider": type(provider).__name__,
+                "provider_name": getattr(provider, "provider_name", None) or "unknown",
                 "model": getattr(provider, "model", None),
                 "requests": delta.get("embedding_requests", 0),
                 "prompt_tokens": delta.get("embedding_prompt_tokens", 0),
                 "chunks_embedded": len(chunks),
-            }
-            extraction_metrics["engines"].append({
-                "engine": "remote_embeddings",
-                **embedding_metrics,
             })
-            extraction_metrics["totals"].setdefault("embedding_prompt_tokens", 0)
-            # AI credits: this document's embedding spend belongs to the
-            # uploader's balance — ledgered here so org billing sees ingestion
-            # cost alongside response-generation cost (see document_service/
-            # credits.py; raw SQL, the shared schema is the contract).
-            from document_service.credits import record_ingestion_usage
-            record_ingestion_usage(
-                organization_id=uuid.UUID(str(organization_id)),
-                workspace_id=uuid.UUID(str(workspace_id)) if workspace_id else None,
-                version_id=uuid.UUID(version_text) if version_text else uuid.UUID(document_text),
-                provider=getattr(provider, "provider_name", None) or "unknown",
-                model=getattr(provider, "model", None) or "unknown",
-                prompt_tokens=delta.get("embedding_prompt_tokens", 0),
-            )
+            extraction_metrics["totals"]["embedding_prompt_tokens"] = delta.get("embedding_prompt_tokens", 0)
+            extraction_metrics["totals"]["embedding_requests"] = delta.get("embedding_requests", 0)
 
         # Zero-chunk guard: an image-only document with no VLM fallback
         # configured produces no searchable content at all. Do not fail the
@@ -390,8 +415,11 @@ class IngestionPipeline:
             "chunks_indexed": indexed_count,
             "warnings": canonical.warnings,
         }
-        self._write_json(artifact_dir / "canonical_document.json", canonical_doc)
-        self._write_json(artifact_dir / "ingestion_summary.json", ingestion_summary)
+        # Serialise ONCE: the same bytes go to local disk and to R2.
+        canonical_bytes = json.dumps(canonical_doc, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+        summary_bytes = json.dumps(ingestion_summary, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+        self._write_bytes(artifact_dir / "canonical_document.json", canonical_bytes)
+        self._write_bytes(artifact_dir / "ingestion_summary.json", summary_bytes)
 
         # Mirror derived artifacts into R2 under version-specific keys so
         # ephemeral/multi-container workers don't strand reports on one
@@ -399,8 +427,8 @@ class IngestionPipeline:
         self._upload_derived_artifacts(
             version_text or (document_text or ""),
             {
-                "canonical_document.json": (json.dumps(canonical_doc, ensure_ascii=False, default=str)).encode("utf-8"),
-                "ingestion_summary.json": (json.dumps(ingestion_summary, ensure_ascii=False, default=str)).encode("utf-8"),
+                "canonical_document.json": canonical_bytes,
+                "ingestion_summary.json": summary_bytes,
             },
         )
 
@@ -450,6 +478,11 @@ class IngestionPipeline:
                 with tempfile.TemporaryDirectory(prefix="docusama-ingest-") as temp_dir:
                     suffix = f".{job.media_type.lower().lstrip('.')}"
                     local_path = Path(temp_dir) / f"source{suffix}"
+                    from document_service.utils.object_storage import object_exists
+
+                    if object_exists(job.storage_path) is False:
+                        # Definite absence — permanent (see _is_permanent_error).
+                        raise ValueError(f"Object not found in storage: {job.storage_path}")
                     if not get_object(job.storage_path, str(local_path)):
                         raise RuntimeError(f"Could not download object {job.storage_path}")
 
@@ -488,6 +521,10 @@ class IngestionPipeline:
                     job.version_id, worker_id,
                     extraction_metrics=result.extraction_metrics,
                 ):
+                    # Ledger embedding spend ONLY now that completion is
+                    # fenced and committed — retries/lost-lease attempts
+                    # never reach this line, so no double-charging.
+                    self._record_completion_ledger(job, result)
                     self._move_to_safe(job)
                     completed += 1
                 else:
@@ -498,29 +535,104 @@ class IngestionPipeline:
                     job.version_id,
                     worker_id,
                     str(exc),
-                    retryable=True,
+                    retryable=not self._is_permanent_error(exc),
                 )
         return completed
+
+    @staticmethod
+    def _is_permanent_error(exc: Exception) -> bool:
+        """Deterministic failures that retrying cannot fix (dead-letter now
+        instead of re-running the whole paid pipeline up to 5 times)."""
+        message = str(exc).lower()
+        # Schema/constraint failures (e.g. NOT NULL audit column drift between
+        # services, missing column) are deterministic for this code version:
+        # retrying would re-pay Docling/VLM/embedding costs and still fail.
+        # Dead-letter immediately with the error recorded on the version.
+        try:
+            from sqlalchemy.exc import IntegrityError, ProgrammingError
+
+            if isinstance(exc, (IntegrityError, ProgrammingError)):
+                return True
+        except Exception:
+            pass
+        if any(
+            marker in message
+            for marker in (
+                "null value in column",
+                "violates not-null constraint",
+                "column \"createdat\"",
+                "does not exist",
+            )
+        ):
+            return True
+        if isinstance(exc, DocumentExtractionError):
+            return any(
+                marker in message
+                for marker in (
+                    "input file is empty",
+                    "input file not found",
+                    "exceeds maximum processing size",
+                )
+            )
+        if isinstance(exc, ValueError):
+            return any(
+                marker in message
+                for marker in (
+                    "organization_id is required",
+                    "dimension mismatch",
+                    "-dimensional embedding",
+                    "version_id is required",
+                    "number of chunks and embeddings must match",
+                    "object not found in storage",
+                )
+            )
+        return False
+
+    @staticmethod
+    def _record_completion_ledger(job: IngestionJob, result: IngestionResult) -> None:
+        """Best-effort credit ledger for a *completed* ingestion (see credits.py)."""
+        try:
+            engines = (result.extraction_metrics or {}).get("engines") or []
+            entry = next((e for e in engines if e.get("engine") == "remote_embeddings"), None)
+            if entry is None:
+                return
+            prompt_tokens = int(entry.get("prompt_tokens") or 0)
+            if prompt_tokens <= 0:
+                return
+            from document_service.credits import record_ingestion_usage
+
+            record_ingestion_usage(
+                organization_id=job.organization_id,
+                workspace_id=job.workspace_id,
+                version_id=job.version_id,
+                provider=entry.get("provider_name") or "unknown",
+                model=entry.get("model") or "unknown",
+                prompt_tokens=prompt_tokens,
+            )
+        except Exception:
+            logger.exception("Completion credit ledger failed for version %s", job.version_id)
 
     def run_worker_loop(
         self,
         worker_id: str | None = None,
         batch_size: int = 3,
         poll_interval_seconds: int = 10,
+        stop_event: threading.Event | None = None,
     ) -> None:
         worker_id = worker_id or f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+        stop = stop_event or threading.Event()
         logger.info("Starting DocuSama ingestion worker %s", worker_id)
-        while True:
+        while not stop.is_set():
             try:
                 processed = self.run_worker_once(worker_id, batch_size)
                 if processed == 0:
-                    time.sleep(poll_interval_seconds)
+                    stop.wait(poll_interval_seconds)
             except KeyboardInterrupt:
                 logger.info("Ingestion worker %s shutting down", worker_id)
                 break
             except Exception:
                 logger.exception("Ingestion worker loop failed")
-                time.sleep(poll_interval_seconds)
+                stop.wait(poll_interval_seconds)
 
     @staticmethod
     def _canonical_from_text(text_result, path: Path, document_id: str, version_id: str | None, display_name: str | None) -> CanonicalDocument:
@@ -583,30 +695,84 @@ class IngestionPipeline:
     def _renumber_by_page_order(canonical: CanonicalDocument) -> None:
         """Sort elements into page-aware reading order and re-number `order`.
 
-        Stable sort by (first page number, original order). Fractions from
-        _fallback_insert_order resolve through the renumbering. Elements with
-        no page (pageless fallbacks) sort last within their group.
+        Sort key: (first page number, is-fallback, original order) — so a
+        fallback lands at the END of its own page's content (before any
+        later page), originals keep their relative order, and pageless
+        elements sort last. Called ONCE after merging all fallbacks.
         """
         def sort_key(e: CanonicalElement) -> tuple:
-            return (min(e.page_numbers) if e.page_numbers else 10**9, e.order)
+            group = min(e.page_numbers) if e.page_numbers else 10**9
+            category = 1 if e.metadata.get("fallback_generated") else 0
+            return (group, category, e.order)
 
         canonical.elements.sort(key=sort_key)
         for position, element in enumerate(canonical.elements):
             element.order = position
 
+    def _vision_provider(self):
+        """Explicit vision-provider reference for call attribution.
+
+        Primary: ``router.vision_provider`` (set by the OCR-first factory).
+        Fallback for legacy wiring: a bound processor's ``__self__``.
+        Tiered closures have no ``__self__`` — which is exactly why the
+        explicit attribute exists.
+        """
+        router = getattr(self, "router", None)
+        provider = getattr(router, "vision_provider", None)
+        if provider is not None:
+            return provider
+        for proc in (
+            getattr(router, "ocr_processor", None),
+            getattr(router, "vision_processor", None),
+        ):
+            bound = getattr(proc, "__self__", None)
+            if bound is not None:
+                return bound
+        return None
+
+    @staticmethod
+    def _vision_call_count(vision_provider) -> int:
+        if vision_provider is None:
+            return 0
+        calls_count = getattr(vision_provider, "calls_count", None)
+        if callable(calls_count):
+            return int(calls_count())
+        return len(getattr(vision_provider, "calls", []) or [])
+
+    def _embedding_usage_snapshot(self) -> dict[str, int]:
+        emb = getattr(self.embedding_manager, "provider", None)
+        if emb is None:
+            return {}
+        snapshot_fn = getattr(emb, "usage_snapshot", None)
+        if callable(snapshot_fn):
+            try:
+                snap = snapshot_fn()
+                return {
+                    "embedding_prompt_tokens": int(snap.get("embedding_prompt_tokens", 0)),
+                    "embedding_requests": int(snap.get("embedding_requests", 0)),
+                }
+            except Exception:
+                logger.debug("embedding usage_snapshot failed; falling back to counters")
+        if hasattr(emb, "total_prompt_tokens"):
+            return {
+                "embedding_prompt_tokens": int(emb.total_prompt_tokens or 0),
+                "embedding_requests": int(getattr(emb, "total_requests", 0) or 0),
+            }
+        return {}
+
     def _provider_usage_snapshot(self) -> dict[str, int]:
         """Snapshot cumulative provider counters (vision calls + embedding tokens).
 
-        Called before and after routing so per-document metrics use deltas
-        instead of cumulative totals (batch workers would otherwise attribute
-        earlier documents' usage to the current one).
+        Kept for compatibility; per-document attribution in process_file now
+        uses explicit provider references and local record lists.
         """
         snapshot: dict[str, int] = {}
-        provider = getattr(self.router, "ocr_processor", None)
-        vision_provider = getattr(provider, "__self__", None)
+        vision_provider = self._vision_provider()
         if vision_provider is not None:
-            snapshot["vision_calls"] = len(getattr(vision_provider, "calls", []) or [])
-            for record in getattr(vision_provider, "calls", []) or []:
+            calls_since = getattr(vision_provider, "calls_since", None)
+            records = calls_since(0) if callable(calls_since) else list(getattr(vision_provider, "calls", []) or [])
+            snapshot["vision_calls"] = len(records)
+            for record in records:
                 if record.status == "ok":
                     snapshot["vision_prompt_tokens"] = (
                         snapshot.get("vision_prompt_tokens", 0) + (record.prompt_tokens or 0)
@@ -614,55 +780,69 @@ class IngestionPipeline:
                     snapshot["vision_completion_tokens"] = (
                         snapshot.get("vision_completion_tokens", 0) + (record.completion_tokens or 0)
                     )
-        emb = getattr(self.embedding_manager, "provider", None)
-        if emb is not None and hasattr(emb, "total_prompt_tokens"):
-            snapshot["embedding_prompt_tokens"] = emb.total_prompt_tokens
-            snapshot["embedding_requests"] = emb.total_requests
+        snapshot.update(self._embedding_usage_snapshot())
         return snapshot
 
-    def _drain_vision_calls(self, usage_before: dict[str, int]) -> list:
-        """Pop and return only the vision calls made since the snapshot.
-
-        Draining keeps the provider's calls list bounded in long-running
-        batch workers and makes per-document attribution exact.
-        """
-        provider = getattr(self.router, "ocr_processor", None)
-        vision_provider = getattr(provider, "__self__", None)
+    def _drain_vision_calls_from(self, vision_provider, start: int) -> list:
+        """Return calls[start:] and prune them (bounded provider memory)."""
         if vision_provider is None:
             return []
+        calls_since = getattr(vision_provider, "calls_since", None)
+        discard = getattr(vision_provider, "discard_calls", None)
+        if callable(calls_since):
+            records = list(calls_since(start))
+            if callable(discard):
+                discard(start + len(records))
+            return records
         calls = getattr(vision_provider, "calls", None)
         if calls is None:
             return []
-        start = usage_before.get("vision_calls", 0)
-        drained = calls[start:]
-        del calls[start:]
+        drained = list(calls[start:])
+        del calls[: start + len(drained)]
         return drained
 
-    def _fallback_provenance(self) -> dict[str, Any]:
-        """Provenance for fallback outputs: engine + the VLM model.
+    def _drain_vision_calls(self, usage_before: dict[str, int]) -> list:
+        """Backward-compatible drain by snapshot count (see _drain_vision_calls_from)."""
+        return self._drain_vision_calls_from(
+            self._vision_provider(), int(usage_before.get("vision_calls", 0) or 0)
+        )
 
-        Currently uniform across all fallback kinds (same VLM provider). When
-        per-kind fallback providers land, parameterize this by output kind.
+    def _fallback_provenance(self, output: Any | None = None) -> dict[str, Any]:
+        """Provenance for a fallback output, by kind/source where knowable.
+
+        Text-parser fallbacks are labelled ``text_parser`` (they were
+        previously mislabelled as the VLM); OCR-only tiered output (no VLM
+        provider configured) is labelled ``tesseract``; everything else
+        came through the VLM escalation path.
         """
-        provenance: dict[str, Any] = {"engine": "nebius_vlm"}
-        provider = getattr(self.router, "ocr_processor", None)
-        vision_provider = getattr(provider, "__self__", None)
-        if vision_provider is not None:
-            provenance["model"] = getattr(vision_provider, "model", None)
-        return provenance
+        kind = getattr(output, "kind", None)
+        metadata = getattr(output, "metadata", None) or {}
+        if kind in ("heading", "list_item") and metadata.get("source") == "text_parser_fallback":
+            return {"engine": "text_parser"}
+        if metadata.get("source") == "text_parser_fallback":
+            return {"engine": "text_parser"}
+        vision_provider = self._vision_provider()
+        if vision_provider is None:
+            # No VLM exists: tiered processors could only have produced OCR.
+            if getattr(self.router, "ocr_processor", None) is not None or getattr(self.router, "vision_processor", None) is not None:
+                return {"engine": "tesseract"}
+            return {"engine": "nebius_vlm"}
+        return {"engine": "nebius_vlm", "model": getattr(vision_provider, "model", None)}
 
-    def _build_extraction_metrics(self, routing: Any, parser_name: str) -> dict[str, Any]:
+    def _build_extraction_metrics(
+        self,
+        routing: Any,
+        parser_name: str,
+        vision_records: list | None = None,
+        embedding_delta: dict[str, int] | None = None,
+    ) -> dict[str, Any]:
         """Assemble per-document extraction provenance + usage metrics.
 
-        Vision call records come from the provider instance (if wired); page_no
-        and asset_id are joined back by image path against routing outputs.
-        Vectors/tokens only - no USD math (rates change; tokens don't).
-
-        The provider instance is long-lived across batch jobs, so the CALLER
-        must snapshot usage before/after each document (see _provider_usage_
-        snapshot) and pass the deltas via ``usage_delta``. Only calls recorded
-        during THIS document are attributable; the provider's calls list is
-        drained by the caller to keep it from growing unboundedly.
+        ``vision_records`` are THIS document's VisionCallRecords (locals in
+        process_file, never shared instance state); page_no and asset_id are
+        joined back by image path against routing outputs. Vectors/tokens
+        only — no USD math (rates change; tokens don't). Embedding totals
+        are assigned by the caller from its per-document delta afterwards.
         """
         metrics: dict[str, Any] = {
             "engines": [],
@@ -674,19 +854,17 @@ class IngestionPipeline:
         }
         metrics["engines"].append({"engine": "primary_parser", "name": parser_name})
 
-        provider = getattr(self.router, "ocr_processor", None)
-        vision_provider = getattr(provider, "__self__", None)
-        # Per-document calls were drained right after routing; embedding deltas
-        # were captured in _usage_delta. Never read cumulative provider state here.
-        records: list[Any] = getattr(self, "_document_vision_calls", []) or []
+        vision_provider = self._vision_provider()
+        records: list[Any] = list(vision_records or [])
+        vision_engine: dict[str, Any] | None = None
         if vision_provider is not None:
-            vision_records = [record.to_dict() for record in records]
-            metrics["engines"].append({
+            vision_engine = {
                 "engine": "vision_fallback",
                 "provider": type(vision_provider).__name__,
-                "model": vision_provider.model,
-                "calls": vision_records,
-            })
+                "model": getattr(vision_provider, "model", None),
+                "calls": [record.to_dict() for record in records],
+            }
+            metrics["engines"].append(vision_engine)
         for record in records:
             if record.status == "ok":
                 metrics["totals"]["vision_calls"] += 1
@@ -698,12 +876,13 @@ class IngestionPipeline:
         for output in routing.fallback_outputs:
             if output.source_asset:
                 path_to_page[output.source_asset] = (output.page_no, output.metadata.get("asset_id"))
-        for entry in metrics["engines"][-1]["calls"] if vision_provider else []:
-            page_no, asset_id = path_to_page.get(entry["image_path"], (None, None))
-            entry["page_no"] = page_no
-            entry["asset_id"] = asset_id
+        if vision_engine is not None:
+            for entry in vision_engine["calls"]:
+                page_no, asset_id = path_to_page.get(entry["image_path"], (None, None))
+                entry["page_no"] = page_no
+                entry["asset_id"] = asset_id
 
-        delta = getattr(self, "_usage_delta", None) or {}
+        delta = embedding_delta or {}
         if delta:
             metrics["totals"]["embedding_prompt_tokens"] = delta.get("embedding_prompt_tokens", 0)
             metrics["totals"]["embedding_requests"] = delta.get("embedding_requests", 0)
@@ -720,6 +899,7 @@ class IngestionPipeline:
         element that belongs to a LATER page — i.e. the fallback lands at the
         end of its own page's content, preserving reading order.
         """
+        fallback_elements: list[CanonicalElement] = []
         for index, output in enumerate(routing.fallback_outputs):
             kind = output.kind
             element_type = (
@@ -729,33 +909,38 @@ class IngestionPipeline:
                 else ElementType.TEXT
             )
             element_id = f"fallback-{index:08d}"
-            insert_order = self._fallback_insert_order(canonical, output.page_no)
-            canonical.elements.append(CanonicalElement(
+            fallback_elements.append(CanonicalElement(
                 element_id=element_id,
                 element_type=element_type,
                 text=output.text,
-                order=insert_order,
+                # Provisional order = fallback sequence; the single
+                # renumbering pass below assigns final reading positions.
+                order=index,
                 page_numbers=[output.page_no] if output.page_no is not None else [],
                 label=kind,
                 metadata={
                     **output.metadata,
                     "source_asset": output.source_asset,
                     "fallback_generated": True,
-                    "extraction": self._fallback_provenance(),
+                    "extraction": self._fallback_provenance(output),
                 },
             ))
-            # Re-number every element by page-aware reading order so the
-            # chunker (which sorts by `order`) sees a consistent sequence:
-            # fallback elements sort before the first element of any LATER
-            # page, and ties preserve original relative order.
-            self._renumber_by_page_order(canonical)
-            if output.page_no is not None:
-                page = next((p for p in canonical.pages if p.page_no == output.page_no), None)
-                if page is None:
-                    page = CanonicalPage(page_no=output.page_no)
-                    canonical.pages.append(page)
-                    canonical.pages.sort(key=lambda p: p.page_no)
-                page.element_ids.append(element_id)
+        canonical.elements.extend(fallback_elements)
+        # ONE page-aware renumbering pass (the old code re-sorted the whole
+        # document after every single fallback — O(F·E log E)).
+        self._renumber_by_page_order(canonical)
+        pages_by_no = {p.page_no: p for p in canonical.pages}
+        for element in fallback_elements:
+            if not element.page_numbers:
+                continue
+            page_no = element.page_numbers[0]
+            page = pages_by_no.get(page_no)
+            if page is None:
+                page = CanonicalPage(page_no=page_no)
+                canonical.pages.append(page)
+                pages_by_no[page_no] = page
+            page.element_ids.append(element.element_id)
+        canonical.pages.sort(key=lambda p: p.page_no)
 
         # Preserve exact CSV rows if Docling did not identify a table.
         if routing.csv_data and not any(e.element_type == ElementType.TABLE for e in canonical.elements):
@@ -783,12 +968,17 @@ class IngestionPipeline:
             ))
 
     @staticmethod
-    def _write_json(path: Path, value: dict[str, Any]) -> None:
+    def _write_bytes(path: Path, payload: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = path.with_suffix(path.suffix + ".tmp")
-        with temp_path.open("w", encoding="utf-8") as handle:
-            json.dump(value, handle, ensure_ascii=False, indent=2, default=str)
+        with temp_path.open("wb") as handle:
+            handle.write(payload)
         os.replace(temp_path, path)
+
+    @staticmethod
+    def _write_json(path: Path, value: dict[str, Any]) -> None:
+        payload = json.dumps(value, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+        IngestionPipeline._write_bytes(path, payload)
 
     @staticmethod
     def _upload_derived_artifacts(version_id: str, artifacts: dict[str, bytes]) -> None:
@@ -816,12 +1006,11 @@ class IngestionPipeline:
         loudly and left for manual reconciliation rather than failing the job
         (keys keep pointing at the old location, where the file still is).
         """
-        from datetime import datetime, timezone
-
-        from sqlalchemy import text as sql_text
+        from datetime import datetime
 
         from document_service.database import engine
         from document_service.utils.object_storage import build_object_key, move_object
+        from sqlalchemy import text as sql_text
 
         if not job.object_key:
             return
@@ -836,16 +1025,22 @@ class IngestionPipeline:
                 return
             move_object(job.object_key, target)
             with engine.begin() as connection:
+                # Fenced by the key/status we claimed: a zombie worker whose
+                # job was taken over cannot overwrite the successor's keys.
                 connection.execute(sql_text("""
                     UPDATE document_versions
                     SET "objectKey" = :target,
                         storage_path = :target,
                         "modifiedAt" = :now
                     WHERE "versionId" = :version_id
+                      AND status = 'available'::document_version_status
+                      AND "objectKey" = :old_key
+                      AND storage_path = :old_key
                 """), {
                     "target": target,
-                    "now": datetime.now(timezone.utc),
+                    "now": datetime.now(UTC),
                     "version_id": job.version_id,
+                    "old_key": job.object_key,
                 })
             logger.info("Moved version %s to safe storage: %s", job.version_id, target)
         except Exception:
@@ -859,10 +1054,27 @@ class IngestionPipeline:
     def _lease_heartbeat(self, job: IngestionJob, worker_id: str):
         stop = threading.Event()
         interval = max(5, self.state_manager.lease_seconds // 3)
+        started_at = time.monotonic()
+        # Absolute cap so a hung job stops holding its lease forever.
+        max_duration = float(self.state_manager.lease_seconds * 8)
 
         def renew() -> None:
             while not stop.wait(interval):
-                if not self.state_manager.renew_lease(job.version_id, worker_id):
+                if (time.monotonic() - started_at) > max_duration:
+                    logger.error(
+                        "Ingestion job timeout exceeded for version %s; "
+                        "lease renewal stopped for takeover",
+                        job.version_id,
+                    )
+                    return
+                try:
+                    renewed = self.state_manager.renew_lease(job.version_id, worker_id)
+                except Exception:
+                    # Transient DB errors must not kill the heartbeat thread
+                    # (the old code died silently and lost the lease).
+                    logger.exception("Ingestion lease renewal failed for version %s", job.version_id)
+                    continue
+                if not renewed:
                     logger.error("Ingestion lease lost for version %s", job.version_id)
                     return
 
@@ -876,57 +1088,19 @@ class IngestionPipeline:
 
 
 if __name__ == "__main__":
-    from document_service.embeddings.embedding_manager import EmbeddingManager
-    from document_service.embeddings.base import SentenceTransformerProvider
-    from document_service.embeddings.remote_providers import build_remote_embedding_provider
-    from document_service.intelligence.routing.extraction_router import ExtractionRouter
-    from document_service.intelligence.routing.vision_providers import build_vision_provider
-    from document_service.vector_store.repository import VectorRepository
-
-    remote = build_remote_embedding_provider()
-    if remote is not None:
-        embedding_provider, embedding_label = remote, type(remote).__name__
-    else:
-        model_name = os.getenv(
-            "INGESTION_EMBEDDING_MODEL",
-            "sentence-transformers/all-MiniLM-L6-v2",
-        )
-        embedding_provider = SentenceTransformerProvider(
-            model_name=model_name,
-            device=os.getenv("INGESTION_EMBEDDING_DEVICE") or None,
-        )
-        embedding_label = model_name
-    manager = EmbeddingManager(embedding_provider)
-    repository = VectorRepository(expected_dimension=manager.dimension)
-
-    vision_provider = build_vision_provider()
-    # Tiered OCR: local tesseract first, VLM escalation on poor output.
-    # Falls back to the VLM-only processor when tesseract is unavailable
-    # (identical to the previous behavior).
-    from document_service.intelligence.routing.ocr import build_ocr_processor
+    # Single wiring path: the standalone worker uses the SAME factory as
+    # main.py (OCR-first tiered processors, parallel settings, readiness).
     from document_service.config import get_settings
-    ocr_processor = build_ocr_processor(vision_provider, get_settings())
-    router = (
-        ExtractionRouter(
-            ocr_processor=ocr_processor,
-            vision_processor=vision_provider.vision_processor,
+    from document_service.main import build_ingestion_pipeline
+
+    _settings = get_settings()
+    worker = build_ingestion_pipeline()
+    if worker is None:
+        raise SystemExit(
+            "Ingestion pipeline unavailable (see logs); refusing to start "
+            "a worker that cannot embed/index documents."
         )
-        if (vision_provider and ocr_processor)
-        else None
-    )
-    logger.info(
-        "OCR/Vision tiers: OCR=%s, VLM=%s",
-        "tesseract+escalation" if ocr_processor and vision_provider
-        else ("tesseract-only" if ocr_processor else "disabled"),
-        vision_provider.model if vision_provider else "disabled",
-    )
-    worker = IngestionPipeline(
-        embedding_manager=manager,
-        vector_repository=repository,
-        router=router,
-    )
-    logger.info("Embedding provider: %s", embedding_label)
     worker.run_worker_loop(
-        batch_size=int(os.getenv("INGESTION_BATCH_SIZE", "3")),
-        poll_interval_seconds=int(os.getenv("INGESTION_POLL_INTERVAL", "10")),
+        batch_size=int(_settings.ingestion_batch_size),
+        poll_interval_seconds=int(_settings.ingestion_poll_interval),
     )

@@ -928,7 +928,10 @@ function UploadDialog({
           />
           <FileText className="size-6 text-zinc-400" />
           {items.length > 0 ? (
-            <span className="text-sm font-medium">
+            <span
+              className="max-w-full truncate text-sm font-medium"
+              title={items.length === 1 ? items[0].file.name : undefined}
+            >
               {items.length === 1 ? items[0].file.name : `${items.length} files selected`}
             </span>
           ) : (
@@ -955,7 +958,7 @@ function UploadDialog({
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-950 dark:text-zinc-50">
                   <FileText className="size-3.5 shrink-0 text-zinc-400" />
-                  <span className="truncate">{item.file.name}</span>
+                  <span className="min-w-0 truncate">{item.file.name}</span>
                 </span>
                 <span className="shrink-0 text-[11px] text-zinc-400">
                   {item.file.size > 1024 * 1024
@@ -1314,7 +1317,12 @@ function DocumentsPanel({
               <p className="text-sm text-zinc-500">Use the Upload button to add the first one.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+            <div className="overflow-x-auto"><table className="w-full min-w-[560px] table-fixed text-sm">
+              <colgroup>
+                <col />
+                <col className="w-24" />
+                <col className="w-44" />
+              </colgroup>
               <thead>
                 <tr className="border-b border-zinc-200/70 text-left text-xs uppercase tracking-wider text-zinc-400 dark:border-zinc-800/70">
                   <th scope="col" className="px-3 py-2.5 font-medium">Document</th>
@@ -1476,8 +1484,8 @@ function DocumentRow({
             </div>
           </div>
         </td>
-        <td className="px-3 py-3">
-          <Badge>
+        <td className="whitespace-nowrap px-3 py-3">
+          <Badge className="whitespace-nowrap">
             {doc.versionCount} {doc.versionCount === 1 ? "version" : "versions"}
           </Badge>
         </td>

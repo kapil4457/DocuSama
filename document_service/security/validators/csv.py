@@ -1,8 +1,11 @@
 import csv
+from io import StringIO
+
+from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from document_service.security.models import SecurityCheckResult, SecurityReport
+from document_service.security.utils.streaming import decode_text_bytes
 
 from .base import FileSecurityCheck
-from document_service.security.models import SecurityReport, SecurityCheckResult
-from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
 
 
 class CsvSecurityCheck(FileSecurityCheck):
@@ -35,54 +38,57 @@ class CsvSecurityCheck(FileSecurityCheck):
         row_count = 0
         expected_columns = None
         max_field_length = 0
+        ragged_rows = 0
+        formula_cells = 0
+
+        # csv.field_size_limit is process-global: save/restore around the
+        # check so a custom limit does not leak into other validators
+        # (still racy under threads — per-file isolation is the end state).
+        previous_field_limit = csv.field_size_limit(
+            self.config.max_csv_field_size
+        )
 
         try:
 
-            csv.field_size_limit(
-                self.config.max_csv_field_size
+            with open(file_path, "rb") as f:
+                decoded, _encoding = decode_text_bytes(f.read())
+
+            reader = csv.reader(
+                StringIO(decoded, newline=""),
+                strict=True,
             )
 
-            with open(
-                file_path,
-                "r",
-                encoding="utf-8-sig",
-                errors="strict",
-                newline="",
-            ) as f:
+            for row in reader:
 
-                reader = csv.reader(
-                    f,
-                    strict=True,
-                )
+                row_count += 1
 
-                for row in reader:
+                if row_count > self.config.max_csv_rows:
+                    raise ValueError("CSV row limit exceeded")
 
-                    row_count += 1
+                if not row:
+                    continue
 
-                    if row_count > self.config.max_csv_rows:
-                        raise ValueError("CSV row limit exceeded")
+                column_count = len(row)
 
-                    if not row:
-                        continue
+                if column_count > self.config.max_csv_columns:
+                    raise ValueError("CSV column limit exceeded")
 
-                    column_count = len(row)
+                if expected_columns is None:
+                    expected_columns = column_count
 
-                    if column_count > self.config.max_csv_columns:
-                        raise ValueError("CSV column limit exceeded")
+                elif column_count != expected_columns:
+                    # Real-world exports are ragged; the ingestion CSVParser
+                    # pads/truncates. Tolerate here (recorded below) instead
+                    # of rejecting files ingestion could handle.
+                    ragged_rows += 1
 
-                    if expected_columns is None:
-                        expected_columns = column_count
-
-                    elif column_count != expected_columns:
-                        raise ValueError(
-                            f"Inconsistent column count at row {row_count}"
-                        )
-
-                    for field in row:
-                        max_field_length = max(
-                            max_field_length,
-                            len(field),
-                        )
+                for field in row:
+                    max_field_length = max(
+                        max_field_length,
+                        len(field),
+                    )
+                    if field.lstrip()[:1] in ("=", "+", "@"):
+                        formula_cells += 1
 
             checks["encoding"] = True
             checks["csv_parseable"] = True
@@ -97,7 +103,7 @@ class CsvSecurityCheck(FileSecurityCheck):
 
         except UnicodeDecodeError:
             checks["encoding"] = False
-            reasons.append("Invalid UTF-8 encoding")
+            reasons.append("Invalid text encoding")
 
         except (csv.Error, ValueError) as exc:
             checks["csv_parseable"] = False
@@ -106,6 +112,15 @@ class CsvSecurityCheck(FileSecurityCheck):
         except Exception as exc:
             checks["parseable"] = False
             reasons.append(str(exc))
+
+        finally:
+            csv.field_size_limit(previous_field_limit)
+
+        if ragged_rows:
+            reasons.append(
+                f"{ragged_rows} ragged row(s) differ from header width "
+                "(tolerated; ingestion pads/truncates)"
+            )
 
         failed = [
             key for key, value in checks.items()
@@ -122,6 +137,7 @@ class CsvSecurityCheck(FileSecurityCheck):
                 mime_type=mime_type,
                 file_size=file_size,
                 sha256=base.sha256,
+                details={"ragged_rows": ragged_rows, "formula_risk_cells": formula_cells},
             )
 
         return SecurityReport(

@@ -8,14 +8,13 @@ contract between services.
 
 import enum
 import uuid
-from datetime import datetime, timezone
-from typing import Optional
-
-from sqlalchemy import DateTime, Index, Integer, String, Text, Enum as SAEnum
-from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from datetime import UTC, datetime
 
 from document_service.models.base import Base
+from sqlalchemy import DateTime, Index, Integer, String, Text
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
 
 
 class ReviewActionStatus(str, enum.Enum):
@@ -32,19 +31,19 @@ class DocumentReviewAction(Base):
     version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     action_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    page_no: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    page_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[ReviewActionStatus] = mapped_column(
         SAEnum(ReviewActionStatus, name="review_action_status",
                values_callable=lambda e: [m.value for m in e]),
         default=ReviewActionStatus.PENDING, nullable=False,
     )
-    details: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     createdAt: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
-    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    resolved_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
     __table_args__ = (
         Index("ix_review_actions_org_document", "organization_id", "document_id", "status"),

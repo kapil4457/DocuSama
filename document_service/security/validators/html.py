@@ -10,13 +10,13 @@ Validates HTML documents without executing or rendering them:
 """
 
 import re
-
 from html.parser import HTMLParser
 
-from .base import FileSecurityCheck
-from document_service.security.models import SecurityReport, SecurityCheckResult
 from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from document_service.security.models import SecurityCheckResult, SecurityReport
+from document_service.security.utils.streaming import decode_text_bytes
 
+from .base import FileSecurityCheck
 
 # Elements that can execute code or fetch remote resources.
 ACTIVE_CONTENT_TAGS = {
@@ -32,18 +32,46 @@ ACTIVE_CONTENT_TAGS = {
 
 # URL schemes that can execute code from a hyperlink/resource reference.
 DANGEROUS_URL_SCHEMES = re.compile(
-    r"^\s*(javascript|vbscript|data|file):",
+    r"^(javascript|vbscript|data|file):",
     re.IGNORECASE,
 )
 
 # Attributes that hold URLs on common elements.
-URL_ATTRIBUTES = {"href", "src", "action", "formaction", "xlink:href", "poster"}
+URL_ATTRIBUTES = {
+    "href", "src", "action", "formaction", "xlink:href", "poster",
+    "data", "background", "cite", "longdesc",
+}
 
 # Inline event handlers: on*
 EVENT_ATTR_PATTERN = re.compile(r"^on[a-z]+$", re.IGNORECASE)
 
 # Dangerous style constructs (expression() was IE-specific but kept as policy).
-DANGEROUS_STYLE = re.compile(r"expression\s*\(|javascript\s*:", re.IGNORECASE)
+DANGEROUS_STYLE = re.compile(
+    r"expression\s*\(|javascript\s*:|vbscript\s*:|url\s*\(\s*['\"]?\s*(javascript|vbscript|data)\s*:",
+    re.IGNORECASE,
+)
+
+# HTML void elements never have end tags; counting them in depth would
+# monotonically inflate nesting depth on ordinary pages.
+VOID_ELEMENTS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+}
+
+
+def _is_dangerous_url(value: str) -> bool:
+    """Normalise like a browser URL parser before scheme-checking.
+
+    Browsers strip leading C0 controls/space and remove TAB/LF/CR anywhere
+    in a URL, so ``java\\tscript:`` must not slip past an anchored regex.
+    """
+    normalised = re.sub(r"[\t\n\r]", "", value or "")
+    normalised = normalised.strip("".join(chr(c) for c in range(0x21)))
+    return bool(DANGEROUS_URL_SCHEMES.match(normalised))
+
+
+class _LimitExceeded(Exception):
+    pass
 
 
 class _HTMLAudit(HTMLParser):
@@ -63,46 +91,80 @@ class _HTMLAudit(HTMLParser):
         self.dangerous_styles = False
 
         self.parse_error = None
+        self._in_style = False
 
     # -- element bookkeeping -------------------------------------------------
 
-    def handle_starttag(self, tag, attrs):
-        self.tag_count += 1
-        self.depth += 1
-        self.max_depth = max(self.max_depth, self.depth)
-
-        if self.tag_count > self.config.max_html_tag_count:
-            self.parse_error = "Too many HTML elements"
-            self.reset()
-
-        if self.max_depth > self.config.max_html_nesting_depth:
-            self.parse_error = "HTML nesting too deep"
-            self.reset()
-
-        lower = tag.lower()
-
-        if lower in ACTIVE_CONTENT_TAGS:
-            self.active_tags.add(lower)
-
+    def _audit_attrs(self, tag_lower, attrs):
+        attr_map = {}
         for name, value in attrs:
             attr_lower = name.lower()
             value = value or ""
+            attr_map[attr_lower] = value
 
             if EVENT_ATTR_PATTERN.match(attr_lower):
                 self.event_handler_attrs.add(attr_lower)
 
-            if attr_lower in URL_ATTRIBUTES and DANGEROUS_URL_SCHEMES.match(value):
+            if attr_lower in URL_ATTRIBUTES and _is_dangerous_url(value):
                 self.dangerous_urls.add(f"{attr_lower}={value[:60]}")
 
             if attr_lower == "style" and DANGEROUS_STYLE.search(value):
                 self.dangerous_styles = True
 
+            if attr_lower == "srcdoc" and "<script" in value.lower():
+                self.active_tags.add("srcdoc-script")
+
+        # <meta http-equiv="refresh" content="0; url=javascript:...">
+        if tag_lower == "meta" and attr_map.get("http-equiv", "").strip().lower() == "refresh":
+            content = attr_map.get("content", "")
+            m = re.search(r"(?:^|;)\s*url\s*=\s*(.+)$", content, re.IGNORECASE | re.DOTALL)
+            if m and _is_dangerous_url(m.group(1).strip().strip("'\"")):
+                self.dangerous_urls.add("meta-refresh")
+
+    def handle_starttag(self, tag, attrs):
+        lower = tag.lower()
+        self.tag_count += 1
+        if lower not in VOID_ELEMENTS:
+            self.depth += 1
+            self.max_depth = max(self.max_depth, self.depth)
+
+        if self.tag_count > self.config.max_html_tag_count:
+            self.parse_error = "Too many HTML elements"
+            raise _LimitExceeded(self.parse_error)
+
+        if self.max_depth > self.config.max_html_nesting_depth:
+            self.parse_error = "HTML nesting too deep"
+            raise _LimitExceeded(self.parse_error)
+
+        if lower in ACTIVE_CONTENT_TAGS:
+            self.active_tags.add(lower)
+
+        if lower == "style":
+            self._in_style = True
+
+        self._audit_attrs(lower, attrs)
+
     def handle_startendtag(self, tag, attrs):
-        self.handle_starttag(tag, attrs)
-        self.depth -= 1
+        # Self-closing syntax: count/audit the tag, but depth is unchanged.
+        lower = tag.lower()
+        self.tag_count += 1
+        if self.tag_count > self.config.max_html_tag_count:
+            self.parse_error = "Too many HTML elements"
+            raise _LimitExceeded(self.parse_error)
+        if lower in ACTIVE_CONTENT_TAGS:
+            self.active_tags.add(lower)
+        self._audit_attrs(lower, attrs)
 
     def handle_endtag(self, tag):
-        self.depth = max(0, self.depth - 1)
+        lower = tag.lower()
+        if lower == "style":
+            self._in_style = False
+        if lower not in VOID_ELEMENTS:
+            self.depth = max(0, self.depth - 1)
+
+    def handle_data(self, data):
+        if self._in_style and DANGEROUS_STYLE.search(data):
+            self.dangerous_styles = True
 
     def close(self):
         super().close()
@@ -136,9 +198,10 @@ class HtmlSecurityCheck(FileSecurityCheck):
         reasons = []
 
         try:
-            # HTML is text; hard-reject invalid UTF-8 before parsing.
-            with open(file_path, "r", encoding="utf-8", errors="strict") as f:
-                content = f.read()
+            # Decode like the ingestion text parsers (BOM-aware), rejecting
+            # only payloads that still look binary (see decode_text_bytes).
+            with open(file_path, "rb") as f:
+                content, _encoding = decode_text_bytes(f.read())
 
             checks["encoding"] = True
 
@@ -146,6 +209,8 @@ class HtmlSecurityCheck(FileSecurityCheck):
             try:
                 auditor.feed(content)
                 auditor.close()
+            except _LimitExceeded:
+                pass  # parse_error recorded on the auditor, handled below
             except Exception as exc:
                 checks["html_parseable"] = False
                 reasons.append(f"HTML parse failed: {exc}")
@@ -183,7 +248,7 @@ class HtmlSecurityCheck(FileSecurityCheck):
 
         except UnicodeDecodeError:
             checks["encoding"] = False
-            reasons.append("Invalid UTF-8 encoding")
+            reasons.append("Invalid text encoding")
 
         except Exception as exc:
             checks["parseable"] = False

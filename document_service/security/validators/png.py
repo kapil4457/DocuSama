@@ -12,9 +12,10 @@ Parses the PNG chunk structure directly (no image decoding library needed):
 import struct
 import zlib
 
-from .base import FileSecurityCheck
-from document_service.security.models import SecurityReport, SecurityCheckResult
 from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from document_service.security.models import SecurityCheckResult, SecurityReport
+
+from .base import FileSecurityCheck
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -57,6 +58,43 @@ def _iter_chunks(data: bytes):
             return
 
 
+def _iter_chunks_stream(f):
+    """Yield (chunk_type, first_bytes_up_to_13, crc_ok, length) streaming.
+
+    Chunk payloads are CRC'd in blocks and never held whole in memory, so a
+    multi-megabyte IDAT does not need a full second copy of the file.
+    """
+    while True:
+        header = f.read(8)
+        if len(header) < 8:
+            return
+        (length,) = struct.unpack(">I", header[:4])
+        ctype = header[4:8]
+        crc = zlib.crc32(ctype)
+        first = b""
+        remaining = length
+        while remaining > 0:
+            block = f.read(min(65536, remaining))
+            if not block:
+                raise PngStructureError(
+                    f"Truncated {ctype.decode('latin-1')} chunk"
+                )
+            if len(first) < 13:
+                first += block[: 13 - len(first)]
+            crc = zlib.crc32(block, crc)
+            remaining -= len(block)
+        crc_bytes = f.read(4)
+        if len(crc_bytes) < 4:
+            raise PngStructureError(
+                f"Truncated {ctype.decode('latin-1')} chunk CRC"
+            )
+        (stored_crc,) = struct.unpack(">I", crc_bytes)
+        crc_ok = (crc & 0xFFFFFFFF) == stored_crc
+        yield ctype, first, crc_ok, length
+        if ctype == b"IEND":
+            return
+
+
 class PngSecurityCheck(FileSecurityCheck):
     """Security validation for image/png documents."""
 
@@ -86,53 +124,66 @@ class PngSecurityCheck(FileSecurityCheck):
 
         try:
             with open(file_path, "rb") as f:
-                data = f.read()
+                # --- signature -------------------------------------------------
+                signature = f.read(8)
+                checks["png_signature"] = signature == PNG_SIGNATURE
+                if not checks["png_signature"]:
+                    raise PngStructureError("Invalid PNG signature")
 
-            # --- signature -------------------------------------------------
-            checks["png_signature"] = data.startswith(PNG_SIGNATURE)
-            if not checks["png_signature"]:
-                raise PngStructureError("Invalid PNG signature")
+                # --- streaming chunk walk --------------------------------------
+                chunk_count = 0
+                text_chunk_bytes = 0
+                text_chunk_types = []
+                crc_failures = []
+                saw_ihdr = False
+                saw_iend = False
+                saw_idat = False
+                header = None
 
-            # --- chunk walk ------------------------------------------------
-            chunk_count = 0
-            text_chunk_bytes = 0
-            text_chunk_types = []
-            crc_failures = []
-            saw_ihdr = False
-            saw_iend = False
-            header = None
+                for ctype, cdata, crc_ok, length in _iter_chunks_stream(f):
+                    chunk_count += 1
 
-            for ctype, cdata, crc_ok in _iter_chunks(data):
-                chunk_count += 1
+                    if chunk_count > self.config.max_png_chunks:
+                        raise PngStructureError("Too many PNG chunks")
 
-                if chunk_count > self.config.max_png_chunks:
-                    raise PngStructureError("Too many PNG chunks")
+                    if chunk_count == 1:
+                        if ctype != MANDATORY_FIRST:
+                            raise PngStructureError("First chunk is not IHDR")
+                        saw_ihdr = True
+                        if len(cdata) < 13:
+                            raise PngStructureError("IHDR too short")
+                        width, height = struct.unpack(">II", cdata[:8])
+                        header = (width, height)
+                    elif not saw_ihdr:
+                        raise PngStructureError("Data before IHDR chunk")
 
-                if chunk_count == 1:
-                    if ctype != MANDATORY_FIRST:
-                        raise PngStructureError("First chunk is not IHDR")
-                    saw_ihdr = True
-                    if len(cdata) < 13:
-                        raise PngStructureError("IHDR too short")
-                    width, height = struct.unpack(">II", cdata[:8])
-                    header = (width, height)
-                elif not saw_ihdr:
-                    raise PngStructureError("Data before IHDR chunk")
+                    if ctype == b"IDAT":
+                        saw_idat = True
 
-                if not crc_ok:
-                    crc_failures.append(ctype.decode("latin-1"))
+                    if not crc_ok:
+                        crc_failures.append(ctype.decode("latin-1"))
 
-                if ctype in TEXT_CHUNKS:
-                    text_chunk_bytes += len(cdata)
-                    text_chunk_types.append(ctype.decode("latin-1"))
+                    if ctype in TEXT_CHUNKS:
+                        text_chunk_bytes += length
+                        text_chunk_types.append(ctype.decode("latin-1"))
 
-                if ctype == b"IEND":
-                    saw_iend = True
-                    break
+                    if ctype == b"IEND":
+                        saw_iend = True
+                        break
+
+                # Anything after IEND is a polyglot/smuggling risk.
+                trailing = f.read(1)
+                checks["trailing_data"] = trailing == b""
+                if trailing:
+                    reasons.append("Trailing data after IEND chunk")
 
             checks["chunk_structure"] = saw_ihdr and saw_iend
             if not saw_iend:
                 reasons.append("Missing IEND chunk (truncated image)")
+
+            checks["idat_present"] = saw_idat
+            if not saw_idat:
+                reasons.append("Missing IDAT chunk (no image data)")
 
             checks["crc_integrity"] = not crc_failures
             if crc_failures:
@@ -146,7 +197,9 @@ class PngSecurityCheck(FileSecurityCheck):
             if header:
                 width, height = header
                 checks["dimensions"] = (
-                    width <= self.config.max_png_dimension
+                    width >= 1
+                    and height >= 1
+                    and width <= self.config.max_png_dimension
                     and height <= self.config.max_png_dimension
                     and width * height <= self.config.max_png_total_pixels
                 )
@@ -188,7 +241,7 @@ class PngSecurityCheck(FileSecurityCheck):
 
         if failed:
             # Corrupt binary structure = quarantine; policy/limit breaches = fail.
-            critical = {"png_signature", "png_structure", "parseable", "crc_integrity"}
+            critical = {"png_signature", "png_structure", "parseable", "crc_integrity", "trailing_data", "idat_present"}
             result = (
                 SecurityCheckResult.QUARANTINE
                 if critical.intersection(failed)

@@ -31,6 +31,24 @@ class PIIDetectionReport:
         }
 
 
+def _non_overlapping(findings: list[PIIFinding]) -> list[PIIFinding]:
+    """Greedily keep the earliest (then longest) match per span.
+
+    Independent per-pattern matches can overlap (e.g. an e-mail also matched
+    by a broader pattern); applying all of them would splice replacements
+    inside already-replaced text and double-count. Finding offsets are
+    relative to the *original* scanned string.
+    """
+    ordered = sorted(findings, key=lambda f: (f.start, -(f.end - f.start)))
+    accepted: list[PIIFinding] = []
+    last_end = -1
+    for finding in ordered:
+        if finding.start >= last_end:
+            accepted.append(finding)
+            last_end = finding.end
+    return accepted
+
+
 class PIIDetector:
     """Detect common identifiers; detection is heuristic, not exhaustive."""
 
@@ -38,8 +56,12 @@ class PIIDetector:
         "email": re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I),
         "phone": re.compile(r"(?<!\w)(?:\+?\d{1,3}[ .-]?)?(?:\(?\d{2,4}\)?[ .-]?)\d{3,4}[ .-]?\d{3,4}(?!\w)"),
         "pan_india": re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.I),
+        "gstin_india": re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b", re.I),
         "aadhaar_india": re.compile(r"(?<!\d)(?:\d{4}[ -]?){2}\d{4}(?!\d)"),
         "iban": re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b", re.I),
+        # Grouped card numbers only (4-4-4-4 / Amex 4-6-5) to limit false
+        # positives on order/amount numbers.
+        "credit_card": re.compile(r"\b(?:\d{4}[ -]){3}\d{4}\b|\b\d{4}[ -]\d{6}[ -]\d{5}\b"),
     }
 
     def scan_document(self, document: CanonicalDocument, redact: bool = True) -> PIIDetectionReport:
@@ -48,19 +70,33 @@ class PIIDetector:
 
         def scan_value(value: str, element_id: str) -> str:
             nonlocal findings, counts
-            local: list[PIIFinding] = []
+            raw: list[PIIFinding] = []
             for category, pattern in self.PATTERNS.items():
                 for match in pattern.finditer(value):
-                    local.append(PIIFinding(
+                    raw.append(PIIFinding(
                         category, element_id, match.start(), match.end(),
                         f"[REDACTED_{category.upper()}]",
                     ))
-                    counts[category] = counts.get(category, 0) + 1
+            local = _non_overlapping(raw)
+            for finding in local:
+                counts[finding.category] = counts.get(finding.category, 0) + 1
             findings.extend(local)
             if redact and local:
                 for finding in sorted(local, key=lambda f: f.start, reverse=True):
                     value = value[:finding.start] + finding.replacement + value[finding.end:]
             return value
+
+        def scan_obj(obj, element_id: str):
+            """Recursively scan/redact every string inside metadata values."""
+            if isinstance(obj, str):
+                return scan_value(obj, element_id)
+            if isinstance(obj, list):
+                return [scan_obj(item, element_id) for item in obj]
+            if isinstance(obj, dict):
+                for key in list(obj.keys()):
+                    obj[key] = scan_obj(obj[key], f"{element_id}:{key}")
+                return obj
+            return obj
 
         for element in document.elements:
             if element.text:
@@ -77,6 +113,23 @@ class PIIDetector:
                 element.metadata["original_text"] = scan_value(
                     original, f"{element.element_id}:original_text"
                 )
+            # Every other metadata string surface (labels, provenance, asset
+            # paths) gets the same treatment.
+            for key in list(element.metadata.keys()):
+                if key == "original_text":
+                    continue
+                element.metadata[key] = scan_obj(
+                    element.metadata[key], f"{element.element_id}:meta:{key}"
+                )
+
+        # Document-level metadata is written into canonical_document.json —
+        # routing/profile copies included. Scan it too so no surface leaks.
+        for key in list(document.metadata.keys()):
+            if key in ("pii_detection", "secret_scan", "normalization"):
+                continue
+            document.metadata[key] = scan_obj(
+                document.metadata[key], f"<document>:metadata:{key}"
+            )
 
         document.metadata["pii_detection"] = {
             "finding_count": len(findings),

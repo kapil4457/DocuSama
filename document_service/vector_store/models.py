@@ -2,22 +2,23 @@
 
 from __future__ import annotations
 
-import os
 import uuid
-from datetime import datetime, timezone
-
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
-from pgvector.sqlalchemy import Vector
-
-from document_service.models.base import Base
-# Ensure referenced tables are registered on the shared declarative metadata.
-from document_service.models.document import Document, DocumentVersion  # noqa: F401
+from datetime import UTC, datetime
 
 # Must match the embedding provider's output dimension (EMBEDDING_DIMENSIONS,
 # or its native size when unset). Qwen3-Embedding-8B via Nebius = 4096.
-VECTOR_DIMENSION = int(os.getenv("VECTOR_DIMENSION", "4096"))
+# Sourced from Settings (single config source) rather than a second env read.
+from document_service.config import get_settings as _get_settings
+from document_service.models.base import Base
+
+# Ensure referenced tables are registered on the shared declarative metadata.
+from document_service.models.document import Document, DocumentVersion  # noqa: F401
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+VECTOR_DIMENSION = int(_get_settings().vector_dimension)
 
 
 class DocumentChunkRecord(Base):
@@ -42,11 +43,34 @@ class DocumentChunkRecord(Base):
     source_engine: Mapped[str | None] = mapped_column(String(64), nullable=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(VECTOR_DIMENSION), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    # Backend AuditMixin columns (backend/database/models/base_model.py):
+    # the shared Supabase table has these NOT NULL with no server defaults,
+    # so the worker must supply them on every INSERT or Postgres rejects
+    # the row ("null value in column createdAt violates not-null constraint").
+    createdAt: Mapped[datetime] = mapped_column(
+        "createdAt", DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    createdBy: Mapped[uuid.UUID] = mapped_column(
+        "createdBy", UUID(as_uuid=True), nullable=False
+    )
+    modifiedAt: Mapped[datetime] = mapped_column(
+        "modifiedAt", DateTime(timezone=True), default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC), nullable=False,
+    )
+    modifiedBy: Mapped[uuid.UUID] = mapped_column(
+        "modifiedBy", UUID(as_uuid=True), nullable=False
     )
 
     __table_args__ = (
         UniqueConstraint("version_id", "chunk_id", name="uq_document_chunks_version_chunk"),
         Index("ix_document_chunks_tenant", "organization_id", "workspace_id"),
         Index("ix_document_chunks_document_version", "document_id", "version_id"),
+        # Backend retrieval indexes (backend document_chunk.py) — mirrored.
+        Index("ix_document_chunks_version_order", "version_id", "chunk_index", "chunk_id"),
+        Index(
+            "ix_document_chunks_scope_version",
+            "organization_id", "workspace_id", "version_id",
+        ),
     )

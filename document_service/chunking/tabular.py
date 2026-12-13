@@ -23,9 +23,9 @@ class TabularChunker:
                 "element_id": element.element_id,
                 "source_pages": element.page_numbers,
                 "table_label": element.label,
-                # CSV-fallback tables carry their own engine; Docling tables
-                # default to docling's parser.
-                "extraction": element.metadata.get("extraction") or {"engine": "docling"},
+                # CSV-fallback tables carry their own engine; others default
+                # to this document's actual parser.
+                "extraction": element.metadata.get("extraction") or {"engine": document.parser_name or "docling"},
             }))
         return chunks
 
@@ -50,24 +50,39 @@ class TabularChunker:
         prefix = "\n".join(prefix_parts)
 
         grid = [["" for _ in range(cols_count)] for _ in range(rows_count)]
+        header_row_set: set[int] = set()
         for cell in cells:
             row = cell.get("row")
             col = cell.get("column")
             if row is None or col is None:
                 continue
-            row, col = int(row), int(col)
-            if 0 <= row < rows_count and 0 <= col < cols_count:
-                grid[row][col] = str(cell.get("text", ""))
+            try:
+                row, col = int(row), int(col)
+            except (TypeError, ValueError):
+                continue
+            if not (0 <= row < rows_count and 0 <= col < cols_count):
+                continue
+            if cell.get("column_header"):
+                header_row_set.add(row)
+            value = str(cell.get("text", ""))
+            # Forward-fill rowspan/colspan so spanned values render in every
+            # covered row instead of leaving blanks.
+            try:
+                row_span = max(1, int(cell.get("row_span", 1) or 1))
+                col_span = max(1, int(cell.get("col_span", 1) or 1))
+            except (TypeError, ValueError):
+                row_span = col_span = 1
+            for r in range(row, min(row + row_span, rows_count)):
+                for c in range(col, min(col + col_span, cols_count)):
+                    if not grid[r][c]:
+                        grid[r][c] = value
 
-        header_rows = [i for i in range(rows_count) if any(
-            c.get("column_header") and c.get("row") == i for c in cells
-        )]
+        header_rows = sorted(header_row_set)
         if header_rows:
             # Multi-row header support: merge the contiguous header block
             # starting at the first header row. Each column's label is the
             # "/"-joined non-empty values across the block ("Category / Q1").
-            # (Full rowspan/colspan geometry is a deeper redesign — recorded
-            # as a known limitation in the README.)
+            # Row/col spans were forward-filled into the grid above.
             first = min(header_rows)
             merged = [""] * cols_count
             block_end = first

@@ -1,11 +1,11 @@
 from .base import FileSecurityCheck
-from .pdf import PDFSecurityCheck
+from .csv import CsvSecurityCheck
+from .html import HtmlSecurityCheck
 from .office import OfficeSecurityCheck
 from .ole import OLESecurityCheck
-from .csv import CsvSecurityCheck
-from .text import TextSecurityCheck
-from .html import HtmlSecurityCheck
+from .pdf import PDFSecurityCheck
 from .png import PngSecurityCheck
+from .text import TextSecurityCheck
 
 __all__ = [
     "FileSecurityCheck",

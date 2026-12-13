@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
+import random
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import text
-
 from document_service.database import engine
+from sqlalchemy import text
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,12 +44,12 @@ class IngestionStateManager:
         self.retry_max_seconds = retry_max_seconds
 
     def claim_batch(self, worker_id: str, batch_size: int = 5) -> list[IngestionJob]:
-        if not worker_id.strip():
+        if not (worker_id or "").strip():
             raise ValueError("worker_id cannot be empty")
         if batch_size <= 0:
             raise ValueError("batch_size must be positive")
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         lease_expires = now + timedelta(seconds=self.lease_seconds)
 
         with engine.begin() as connection:
@@ -71,7 +71,7 @@ class IngestionStateManager:
 
             rows = connection.execute(text("""
                 WITH candidates AS (
-                    SELECT dv."versionId"
+                    SELECT dv."versionId", dv."documentId"
                     FROM document_versions AS dv
                     WHERE dv.ingested_at IS NULL
                       AND dv.ingestion_dead_lettered_at IS NULL
@@ -101,11 +101,15 @@ class IngestionStateManager:
                     ingestion_worker_id = :worker_id,
                     ingestion_claimed_at = :now,
                     ingestion_lease_expires_at = :lease_expires,
+                    -- Attempt incremented at claim time so a crash-looping
+                    -- worker (dies before mark_failed) still exhausts the
+                    -- budget and dead-letters instead of looping forever.
                     ingestion_attempt_count = COALESCE(dv.ingestion_attempt_count, 0) + 1,
                     ingestion_next_retry_at = NULL,
                     ingestion_error = NULL,
                     "modifiedAt" = :now
                 FROM candidates
+                LEFT JOIN documents AS d ON d.id = candidates."documentId"
                 WHERE dv."versionId" = candidates."versionId"
                 RETURNING dv."versionId" AS version_id,
                           dv."documentId" AS document_id,
@@ -114,7 +118,9 @@ class IngestionStateManager:
                           dv."objectKey" AS object_key,
                           dv."mediaType" AS media_type,
                           dv."fileSize" AS file_size,
-                          dv.ingestion_attempt_count AS attempt_count
+                          dv.ingestion_attempt_count AS attempt_count,
+                          d."organizationId" AS organization_id,
+                          d.document_name AS document_name
             """), {
                 "now": now,
                 "lease_expires": lease_expires,
@@ -125,11 +131,9 @@ class IngestionStateManager:
 
             jobs: list[IngestionJob] = []
             for row in rows:
-                document = connection.execute(text("""
-                    SELECT "organizationId" AS organization_id, document_name
-                    FROM documents WHERE id = :document_id
-                """), {"document_id": row["document_id"]}).mappings().first()
-                if not document:
+                # Organisation/document name come from the claim JOIN above —
+                # no per-row query while holding the FOR UPDATE locks.
+                if row["organization_id"] is None:
                     # Don't return an unusable job. Mark it failed outside the row lock.
                     connection.execute(text("""
                         UPDATE document_versions
@@ -162,19 +166,19 @@ class IngestionStateManager:
                 jobs.append(IngestionJob(
                     version_id=row["version_id"],
                     document_id=row["document_id"],
-                    organization_id=document["organization_id"],
+                    organization_id=row["organization_id"],
                     workspace_id=row["workspace_id"],
                     storage_path=key,
                     object_key=row["object_key"],
                     media_type=str(getattr(row["media_type"], "value", row["media_type"])),
                     file_size=row["file_size"],
                     attempt_count=row["attempt_count"],
-                    document_name=document["document_name"],
+                    document_name=row["document_name"],
                 ))
             return jobs
 
     def renew_lease(self, version_id: UUID, worker_id: str) -> bool:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         with engine.begin() as connection:
             row = connection.execute(text("""
                 UPDATE document_versions
@@ -198,7 +202,7 @@ class IngestionStateManager:
         worker_id: str,
         extraction_metrics: dict | None = None,
     ) -> bool:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         with engine.begin() as connection:
             row = connection.execute(text("""
                 UPDATE document_versions
@@ -235,7 +239,7 @@ class IngestionStateManager:
         error_message: str,
         retryable: bool = True,
     ) -> bool:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         with engine.begin() as connection:
             row = connection.execute(text("""
                 SELECT ingestion_attempt_count
@@ -257,6 +261,9 @@ class IngestionStateManager:
                     self.retry_base_seconds * (2 ** max(attempts - 1, 0)),
                     self.retry_max_seconds,
                 )
+                # Equal jitter: half fixed, half uniform — desynchronises
+                # retries across workers/jobs that failed together.
+                delay = delay / 2 + random.uniform(0, delay / 2)
                 retry_at = now + timedelta(seconds=delay)
             else:
                 dead_lettered_at = now
@@ -284,7 +291,7 @@ class IngestionStateManager:
         return True
 
     def retry_dead_lettered(self, version_id: UUID) -> bool:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         with engine.begin() as connection:
             row = connection.execute(text("""
                 UPDATE document_versions

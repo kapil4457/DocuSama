@@ -1,8 +1,18 @@
-import fitz
+import re
+
+import pymupdf as fitz
+
+# PDF name objects may hex-escape characters (e.g. /Java#53cript == /JavaScript).
+_HEX_ESCAPE = re.compile(r"#([0-9A-Fa-f]{2})")
+
+
+def _decode_pdf_names(text: str) -> str:
+    return _HEX_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
+
+from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
+from document_service.security.models import SecurityCheckResult, SecurityReport
 
 from .base import FileSecurityCheck
-from document_service.security.models import SecurityReport, SecurityCheckResult
-from document_service.security.config import DEFAULT_CONFIG, SecurityConfig
 
 
 class PDFSecurityCheck(FileSecurityCheck):
@@ -48,8 +58,8 @@ class PDFSecurityCheck(FileSecurityCheck):
 
                 uri = link.get("uri", "")
 
-                if uri.lower().startswith(
-                    ("javascript:", "data:", "file:")
+                if uri.lower().lstrip().startswith(
+                    ("javascript:", "vbscript:", "data:", "file:")
                 ):
                     return False
 
@@ -62,11 +72,14 @@ class PDFSecurityCheck(FileSecurityCheck):
             "/Launch",
             "/SubmitForm",
             "/ImportData",
+            "/GoToR",
+            "/GoToE",
+            "/RichMedia",
         )
 
         for xref in range(1, doc.xref_length()):
 
-            obj = doc.xref_object(xref)
+            obj = _decode_pdf_names(doc.xref_object(xref))
 
             if any(action in obj for action in dangerous_actions):
                 return False

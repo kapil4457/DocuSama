@@ -6,6 +6,11 @@ from abc import ABC, abstractmethod
 
 
 class BaseEmbeddingProvider(ABC):
+    # True only for providers documented safe for concurrent embed calls
+    # (remote HTTP providers with per-thread sessions). Local torch models
+    # stay single-threaded at the manager level.
+    supports_parallel: bool = False
+
     @property
     @abstractmethod
     def dimension(self) -> int:

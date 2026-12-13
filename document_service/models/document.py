@@ -1,14 +1,15 @@
 """Document and DocumentVersion models."""
 
 import uuid
+from datetime import datetime
 from enum import Enum
-from datetime import datetime, timezone
-from typing import Optional
-from sqlalchemy import Enum as SAEnum, ForeignKey, Text, String, BigInteger, Index, Integer, DateTime
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID, JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from document_service.models.base import Base, AuditMixin
-from pgvector.sqlalchemy import Vector
+
+from document_service.models.base import AuditMixin, Base
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import Mapped, mapped_column
 
 
 class MediaType(str, Enum):
@@ -49,6 +50,9 @@ class Document(Base, AuditMixin):
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
+    # NOTE: backend FKs (workspaces.id SET NULL / organizations.id CASCADE)
+    # are owned by the backend's tables, which are not in this service's
+    # metadata — intentionally not redeclared here (runtime columns match).
     workspaceId: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), nullable=True
     )
@@ -85,11 +89,14 @@ class DocumentVersion(Base, AuditMixin):
     )
     status: Mapped[DocumentVersionStatus] = mapped_column(
         SAEnum(DocumentVersionStatus, name="document_version_status", values_callable=lambda e: [m.value for m in e]),
+        # Matches the backend default. PENDING = upload in progress (not
+        # claimed by this worker); the backend flips it to UPLOADED when
+        # the multipart upload finishes.
         default=DocumentVersionStatus.PENDING,
         nullable=False,
     )
     objectKey: Mapped[str | None] = mapped_column(Text, nullable=True)
-    storage_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    storage_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     uploadId: Mapped[str | None] = mapped_column(String(512), nullable=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     fileSize: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -109,22 +116,22 @@ class DocumentVersion(Base, AuditMixin):
     # that owns the claim — status transitions OUT of security_running must
     # present it, so an expired-lease takeover cannot be overwritten by the
     # previous worker).
-    security_claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    security_lease_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    security_worker_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    security_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    security_lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    security_worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
     # Ingestion tracking fields
     ingestion_attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    ingestion_worker_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    ingestion_claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    ingestion_lease_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    ingestion_next_retry_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    ingestion_dead_lettered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    ingested_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    ingestion_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    ingestion_worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ingestion_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ingestion_lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ingestion_next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ingestion_dead_lettered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ingested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ingestion_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Extraction provenance + usage metrics: engines used, per-call VLM token
     # counts, embedding tokens. Populated by the ingestion worker on success.
-    extraction_metrics: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    extraction_metrics: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     # Relationships disabled - document_service uses separate DB
     # document: Mapped["Document"] = relationship("Document", back_populates="versions")
@@ -134,10 +141,23 @@ class DocumentVersion(Base, AuditMixin):
         Index("ix_document_versions_status", "status"),
         Index("ix_document_versions_idempotency", "idempotency_key"),
         Index(
+            "ix_document_versions_security_claim",
+            "createdAt",
+            "versionId",
+            postgresql_where=text("status IN ('uploaded', 'security_pending')"),
+        ),
+        Index(
             "ix_document_versions_ingestion_claim",
             "status",
             "ingestion_next_retry_at",
             "ingestion_lease_expires_at",
             postgresql_where=ingested_at.is_(None),
         ),
+        # Backend retrieval indexes (backend document_version.py) — mirrored
+        # so a service-bootstrapped DB matches the backend schema.
+        Index(
+            "ix_document_versions_latest_available",
+            "documentId", "status", "createdAt",
+        ),
+        Index("ix_document_versions_status_created", "status", "createdAt"),
     )

@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 
 class SecurityCheckResult(str, Enum):
@@ -16,13 +15,15 @@ class SecurityReport:
 
     checks: dict[str, bool] = field(default_factory=dict)
 
-    reason: Optional[str] = None
-    details: Optional[str] = None
+    reason: str | None = None
+    # Validators/orchestrator attach structured dict details; some legacy
+    # callers pass a plain string. Both are supported by main.py.
+    details: object = None
 
-    file_path: Optional[str] = None
-    mime_type: Optional[str] = None
-    file_size: Optional[int] = None
-    sha256: Optional[str] = None
+    file_path: str | None = None
+    mime_type: str | None = None
+    file_size: int | None = None
+    sha256: str | None = None
 
     @property
     def passed(self):

@@ -1,12 +1,12 @@
 """Utils package."""
 
 from document_service.utils.object_storage import (
+    build_object_key,
+    delete_object,
     download_url,
     get_object,
-    head_object,
-    delete_object,
     get_storage_folder,
-    build_object_key,
+    head_object,
     move_object,
 )
 

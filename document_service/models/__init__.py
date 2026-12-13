@@ -1,10 +1,10 @@
 """Models package."""
 
-from document_service.models.base import Base, AuditMixin
+from document_service.models.base import AuditMixin, Base
 from document_service.models.document import (
     Document,
-    DocumentVersion,
     DocumentScope,
+    DocumentVersion,
     DocumentVersionStatus,
     MediaType,
 )
