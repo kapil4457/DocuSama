@@ -85,6 +85,125 @@ CATEGORY_BY_CODE = {
     "MISC-10": "Data_Governance_and_Knowledge",
 }
 
+# --- Filing structure: Global vs Workspaces (DocuSama tenancy) -------------
+# This mapping is the single source of truth for where each logical document
+# is filed. It mirrors the enforced DocuSama scope contract
+# (backend/services/conversation_scope.py):
+#   * Global    -> scope="global",    workspaceId=NULL: retrievable by every
+#                   organization member, in global chat AND in every workspace.
+#   * Workspace -> scope="workspace", workspaceId=<workspace>: retrievable
+#                   only inside that workspace (alongside the global docs).
+# A document is Global only when ALL of these hold:
+#   1. it sets rules or reference material for the whole company, not one
+#      department;
+#   2. every employee is expected to follow or consult it; and
+#   3. it contains no department-confidential operating detail.
+# Customer-facing or public does NOT make a document Global: owner-controlled
+# product/commercial documents (e.g. MISC-01, MISC-02) live in the owning
+# team's workspace. Borderline calls are documented in WORKSPACES.md.
+GLOBAL_DIR = "01_Global"
+WORKSPACES_DIR = "02_Workspaces"
+
+WORKSPACES = {
+    "Finance_and_Accounting": {
+        "name": "Finance and Accounting",
+        "owning_teams": "Controller organization, Treasury, Revenue Operations, Tax, Payroll, Finance Operations",
+        "purpose": "Month-end close, accounting and revenue recognition, budgeting/forecasting, treasury, payables, billing/receivables, tax, payroll/equity accounting, expenses, and financial-reporting/audit control evidence. Department procedures and control evidence — not company policy (company-wide control expectations live in Global).",
+        "membership": "Finance staff and explicitly granted auditors/approvers only.",
+    },
+    "Product_and_Platform_Engineering": {
+        "name": "Product and Platform Engineering",
+        "owning_teams": "VP Engineering organization: Backend Platform, Document Platform, Database Reliability, Storage Platform, application/backend security, Developer Relations, Data Governance",
+        "purpose": "Product architecture and system boundaries, upload/versioning/tenant ownership, ingestion queue/leases/idempotency, malware scanning and file validation, multi-tenant API authorization, PostgreSQL/pgvector data contracts, object storage/encryption/lifecycle, the public API reference, and the operational data dictionary.",
+        "membership": "Engineering and data-platform staff.",
+    },
+    "Document_Intelligence_and_AI": {
+        "name": "Document Intelligence and AI",
+        "owning_teams": "Document Intelligence, Applied AI, and AI Platform leads",
+        "purpose": "Docling extraction/OCR/visual fallback, retrieval/ranking/citation integrity, and agentic RAG/tool-use/answer guardrails. Extraction- and model-quality material, kept separate from platform infrastructure.",
+        "membership": "Document intelligence and applied-AI staff.",
+    },
+    "Customer_Support_and_Success": {
+        "name": "Customer Support and Success",
+        "owning_teams": "VP Customer Experience, VP Customer Success, Support Engineering, Trust Operations",
+        "purpose": "Support intake and case ownership, customer success/adoption/renewal health, trust-center customer assurance and audit requests, and support escalation/safe diagnostics. Customer-handling procedures.",
+        "membership": "Support, customer-success, and trust-operations staff.",
+    },
+    "Customer_Implementation_and_Commercial": {
+        "name": "Customer Implementation and Commercial",
+        "owning_teams": "Implementation, Product organization, Product Marketing, Revenue Operations/Deal Desk, Customer Education",
+        "purpose": "Customer onboarding/implementation, product catalog/plans/service commitments, customer segments/use cases/fit criteria, customer contracting/order forms/deal desk, and customer enablement/administrator training. Commercial terms material.",
+        "membership": "Implementation, product, marketing, revenue-operations, and education staff, plus named deal approvers.",
+    },
+    "IT_Workplace_and_Operations": {
+        "name": "IT, Workplace and Operations",
+        "owning_teams": "IT Operations, IT Asset Management, Workplace Operations, Incident Management, Document Operations",
+        "purpose": "Internal IT helpdesk and identity lifecycle, hardware/software asset inventory, workplace administration/travel/visitor management, incident command and customer communications, and document-processing operations/queue recovery. Internal operations runbooks.",
+        "membership": "IT, workplace, incident-management, and document-operations staff.",
+    },
+}
+
+GLOBAL_CODES = {
+    # Company-wide policies: every employee is bound by and may consult them.
+    "POL-01", "POL-02", "POL-03", "POL-04", "POL-05",
+    "POL-06", "POL-07", "POL-08", "POL-09", "POL-10",
+    # Company-wide standards/reference owned by a company officer and needed
+    # by staff in every function (see WORKSPACES.md borderline notes):
+    "MISC-05",  # Brand Voice, Editorial Standards, and Claims Review (CMO)
+    "MISC-06",  # Corporate Strategy, Objectives, and Operating Metrics (CEO)
+    "MISC-09",  # Board Governance and Delegated Authority (authority framework, not minutes)
+    "MISC-10",  # Enterprise Glossary, Acronyms, and Knowledge Map
+}
+
+WORKSPACE_BY_CODE = {
+    **{f"FIN-{i:02d}": "Finance_and_Accounting" for i in range(1, 11)},
+    "ENG-01": "Product_and_Platform_Engineering",
+    "ENG-02": "Product_and_Platform_Engineering",
+    "ENG-03": "Product_and_Platform_Engineering",
+    "ENG-04": "Product_and_Platform_Engineering",
+    "ENG-06": "Product_and_Platform_Engineering",
+    "ENG-07": "Product_and_Platform_Engineering",
+    "ENG-08": "Product_and_Platform_Engineering",
+    "MISC-02": "Product_and_Platform_Engineering",
+    "MISC-07": "Product_and_Platform_Engineering",
+    "ENG-05": "Document_Intelligence_and_AI",
+    "ENG-09": "Document_Intelligence_and_AI",
+    "ENG-10": "Document_Intelligence_and_AI",
+    "OPS-01": "Customer_Support_and_Success",
+    "OPS-03": "Customer_Support_and_Success",
+    "OPS-08": "Customer_Support_and_Success",
+    "OPS-10": "Customer_Support_and_Success",
+    "OPS-02": "Customer_Implementation_and_Commercial",
+    "MISC-01": "Customer_Implementation_and_Commercial",
+    "MISC-03": "Customer_Implementation_and_Commercial",
+    "MISC-04": "Customer_Implementation_and_Commercial",
+    "MISC-08": "Customer_Implementation_and_Commercial",
+    "OPS-04": "IT_Workplace_and_Operations",
+    "OPS-05": "IT_Workplace_and_Operations",
+    "OPS-06": "IT_Workplace_and_Operations",
+    "OPS-07": "IT_Workplace_and_Operations",
+    "OPS-09": "IT_Workplace_and_Operations",
+}
+
+
+def scope_for(code: str) -> str:
+    return "global" if code in GLOBAL_CODES else "workspace"
+
+
+def workspace_for(code: str) -> str | None:
+    return None if code in GLOBAL_CODES else WORKSPACE_BY_CODE[code]
+
+
+def folder_for_doc(doc: dict) -> Path:
+    """On-disk folder for a document under the Global/Workspace filing."""
+    if doc["scope"] == "global":
+        return ROOT / GLOBAL_DIR
+    return ROOT / WORKSPACES_DIR / doc["workspace"]
+
+
+def rel_folder_for_doc(doc: dict) -> str:
+    return folder_for_doc(doc).relative_to(ROOT).as_posix()
+
 
 def D(
     area: str,
@@ -109,6 +228,8 @@ def D(
     return {
         "area": area,
         "category": CATEGORY_BY_CODE[code],
+        "scope": scope_for(code),
+        "workspace": workspace_for(code),
         "code": code,
         "title": title,
         "owner": owner,
@@ -1241,29 +1362,170 @@ def create_csv(doc: dict, out_path: Path) -> None:
                 })
 
 
+def _doc_entry(doc: dict) -> dict:
+    folder = folder_for_doc(doc)
+    name = f"{doc['code']}_{slug(doc['title'])}"
+    companions = sorted(
+        p.name for p in folder.glob(f"{doc['code']}_*")
+        if p.name != f"{name}.pdf"
+    )
+    return {
+        "code": doc["code"],
+        "title": doc["title"],
+        "owner": doc["owner"],
+        "scope": doc["scope"],
+        "workspace_slug": doc["workspace"],
+        "workspace_name": None if doc["workspace"] is None else WORKSPACES[doc["workspace"]]["name"],
+        "functional_category": doc["category"],
+        "canonical_pdf": f"{rel_folder_for_doc(doc)}/{name}.pdf",
+        "companions": [f"{rel_folder_for_doc(doc)}/{c}" for c in companions],
+        "related_documents": doc["refs"],
+    }
+
+
+def write_structure_json() -> None:
+    """Machine-readable filing map for seeders/importers (corpus_structure.json)."""
+    import json
+
+    structure = {
+        "corpus": COMPANY,
+        "scope_semantics": {
+            "global": "scope='global', workspaceId=NULL — retrievable by every organization member, in global chat and in every workspace",
+            "workspace": "scope='workspace', workspaceId=<workspace> — retrievable only inside that workspace, alongside the global documents",
+        },
+        "global": {
+            "folder": GLOBAL_DIR,
+            "document_count": sum(d["scope"] == "global" for d in DOCS),
+            "documents": [_doc_entry(d) for d in DOCS if d["scope"] == "global"],
+        },
+        "workspaces": [
+            {
+                "slug": slug_ws,
+                "name": meta["name"],
+                "folder": f"{WORKSPACES_DIR}/{slug_ws}",
+                "owning_teams": meta["owning_teams"],
+                "purpose": meta["purpose"],
+                "membership_guidance": meta["membership"],
+                "document_count": sum(d["workspace"] == slug_ws for d in DOCS),
+                "documents": [_doc_entry(d) for d in DOCS if d["workspace"] == slug_ws],
+            }
+            for slug_ws, meta in WORKSPACES.items()
+        ],
+    }
+    (ROOT / "corpus_structure.json").write_text(
+        json.dumps(structure, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def write_workspace_catalog() -> None:
+    """Human-readable workspace catalogue (WORKSPACES.md)."""
+    def doc_lines(docs: list[dict]) -> str:
+        return "\n".join(
+            f"| `{d['code']}` | {d['title']} | {d['owner']} |"
+            for d in docs
+        )
+
+    global_docs = [d for d in DOCS if d["scope"] == "global"]
+    lines = [
+        "# Asterline Corpus — Global and Workspace Catalogue",
+        "",
+        "Filing map for the 50-document Asterline corpus under DocuSama's scope",
+        "contract (`backend/services/conversation_scope.py`):",
+        "",
+        "| Filing | DocuSama fields | Who can retrieve it |",
+        "|---|---|---|",
+        "| **Global** (`01_Global/`) | `scope=global`, `workspaceId=NULL` | Every organization member — in global chat and inside every workspace |",
+        "| **Workspace** (`02_Workspaces/<workspace>/`) | `scope=workspace`, `workspaceId=<workspace>` | Members of that workspace only (global documents remain visible alongside) |",
+        "",
+        "A document is filed Global only when it (1) sets rules/reference for the",
+        "whole company rather than one department, (2) is expected to be followed",
+        "or consulted by every employee, and (3) contains no department-confidential",
+        "operating detail. Everything else belongs to the owning team's workspace.",
+        "Customer-facing or public does **not** by itself make a document Global:",
+        "owner-controlled product/commercial documents stay in their workspace.",
+        "",
+        f"## Global — {len(global_docs)} documents (`{GLOBAL_DIR}/`)",
+        "",
+        "Company-wide policies and company-wide standards/reference. Import these",
+        "once as global documents; do not copy them into each workspace.",
+        "",
+        "| Code | Title | Owner |",
+        "|---|---|---|",
+        doc_lines(global_docs),
+        "",
+    ]
+    for ws_slug, meta in WORKSPACES.items():
+        docs = [d for d in DOCS if d["workspace"] == ws_slug]
+        lines += [
+            f"## Workspace: {meta['name']} — {len(docs)} documents (`{WORKSPACES_DIR}/{ws_slug}/`)",
+            "",
+            f"- **Owning teams:** {meta['owning_teams']}",
+            f"- **Purpose:** {meta['purpose']}",
+            f"- **Membership guidance:** {meta['membership']}",
+            "",
+            "| Code | Title | Owner |",
+            "|---|---|---|",
+            doc_lines(docs),
+            "",
+        ]
+    lines += [
+        "## Borderline calls (deliberate, reviewable)",
+        "",
+        "- **MISC-05 Brand Voice** is Global: CMO-owned editorial/claims standards constrain any employee who publishes customer-facing material, and contain no confidential detail.",
+        "- **MISC-06 Corporate Strategy** is Global: company objectives apply to every team and are reported company-wide.",
+        "- **MISC-09 Board Governance** is Global: the document is the delegated-authority *framework* every employee needs before committing resources — not board minutes/materials, which the document itself keeps in the restricted board portal.",
+        "- **MISC-10 Enterprise Glossary** is Global: canonical terminology for all functions.",
+        "- **MISC-01 Product Catalog** and **MISC-02 Public API** are *not* Global despite being customer/developer-facing: they are owner-controlled, versioned commercial/developer commitments, so they live in their owning workspaces (Commercial; Platform Engineering).",
+        "- **MISC-07 Operational Data Dictionary** is *not* Global: field-level operational detail for data producers/consumers, filed with Platform Engineering data contracts (ENG-07).",
+        "- **ENG-04 Malware Scanning** is filed in Product and Platform Engineering (an upload-boundary security control, paired with ENG-06), not in Document Intelligence (extraction/model quality) and not Global (an operating control specification).",
+        "- **OPS-04 Incident Command** is filed in IT, Workplace and Operations: it is the responders' playbook. The all-employee continuity expectations are POL-09, filed Global.",
+        "- **OPS-07 Document Processing Operations** is filed in IT, Workplace and Operations: an on-call operations procedure. The system design it operates is ENG-03 in Product and Platform Engineering.",
+        "- **OPS-08 Trust Center** is filed in Customer Support and Success: it is the customer-assurance desk's handling procedure; the commitments it cites remain governed by Global POL-02/POL-03.",
+        "",
+        "## Cross-workspace references",
+        "",
+        "`related_documents` in `manifest.csv` are informational cross-references by",
+        "document code. Retrieval scope is unchanged by a reference: a workspace",
+        "conversation sees its own workspace's documents plus Global documents, so a",
+        "reference to another workspace's document is reachable only by members of",
+        "that workspace (or when the controlling policy is itself Global). Review",
+        "references before seeding conversations that must answer across workspaces.",
+        "",
+        "Machine-readable equivalent: `corpus_structure.json`. Per-document paths,",
+        "companions, and scanned pages: `manifest.csv`.",
+        "",
+    ]
+    (ROOT / "WORKSPACES.md").write_text("\n".join(lines), encoding="utf-8")
+
+
 def build_manifest() -> None:
     path = ROOT / "manifest.csv"
-    fields = ["code", "workstream", "category", "title", "owner", "canonical_pdf", "pdf_pages",
+    fields = ["code", "scope", "workspace_slug", "workspace_name", "functional_category",
+              "workstream", "title", "owner", "canonical_pdf", "pdf_pages",
               "pdf_text_type", "scanned_pages", "editable_source", "image_assets", "related_documents"]
     with path.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
         for doc in DOCS:
             name = f"{doc['code']}_{slug(doc['title'])}"
-            folder = ROOT / doc["category"]
+            folder = folder_for_doc(doc)
+            rel_folder = rel_folder_for_doc(doc)
             assets = sorted(p.name for p in folder.glob(f"{doc['code']}_*.png"))
             scanned = ",".join(str(p) for p in doc["scan"]) or "none"
             writer.writerow({
                 "code": doc["code"],
+                "scope": doc["scope"],
+                "workspace_slug": doc["workspace"] or "",
+                "workspace_name": "" if doc["workspace"] is None else WORKSPACES[doc["workspace"]]["name"],
+                "functional_category": doc["category"],
                 "workstream": AREA_LABELS[doc["area"]],
-                "category": doc["category"],
                 "title": doc["title"],
                 "owner": doc["owner"],
-                "canonical_pdf": f"{doc['category']}/{name}.pdf",
+                "canonical_pdf": f"{rel_folder}/{name}.pdf",
                 "pdf_pages": PAGE_COUNT,
                 "pdf_text_type": "mixed scanned/searchable" if doc["scan"] else "searchable",
                 "scanned_pages": scanned,
-                "editable_source": f"{doc['category']}/{name}.{doc['source'].lower()}" if doc["source"] != "PDF" else "",
+                "editable_source": f"{rel_folder}/{name}.{doc['source'].lower()}" if doc["source"] != "PDF" else "",
                 "image_assets": ";".join(assets),
                 "related_documents": doc["refs"],
             })
@@ -1271,10 +1533,15 @@ def build_manifest() -> None:
 
 def write_readme() -> None:
     readme = ROOT / "README.md"
-    category_counts = Counter(doc["category"] for doc in DOCS)
-    category_lines = "\n".join(
-        f"  - {category.replace('_', ' ')}: {count} document(s)"
-        for category, count in sorted(category_counts.items())
+    global_docs = [d for d in DOCS if d["scope"] == "global"]
+    global_lines = "\n".join(
+        f"  - `{d['code']}` {d['title']}" for d in global_docs
+    )
+    workspace_lines = "\n".join(
+        f"  - **{meta['name']}** (`{WORKSPACES_DIR}/{ws}/`): "
+        f"{sum(d['workspace'] == ws for d in DOCS)} documents — "
+        + ", ".join(d["code"] for d in DOCS if d["workspace"] == ws)
+        for ws, meta in WORKSPACES.items()
     )
     workstream_lines = "\n".join(
         f"  - {label}: 10 documents"
@@ -1289,23 +1556,51 @@ Inc. and every policy, employee role, customer, figure, threshold, contract,
 and scenario here are invented. The material is not legal, tax, accounting,
 security, or HR advice and is not an actual company policy.
 
+## Filing structure: Global and Workspaces
+
+Files are filed by DocuSama tenancy — who may retrieve the document — not by
+subject. This mirrors the scope contract enforced by the application
+(`scope=global` with a null workspace is visible to every organization member;
+a workspace document is visible only inside its own workspace):
+
+- **`{GLOBAL_DIR}/` — Global ({len(global_docs)} documents).** Company-wide
+  policies and company-wide standards/reference. Import once as global
+  documents (`scope=global`, no workspace). They answer in global chat and in
+  every workspace. A document is Global only if it binds/helps the whole
+  company, every employee is expected to follow or consult it, and it holds
+  no department-confidential operating detail:
+{global_lines}
+- **`{WORKSPACES_DIR}/` — Workspaces ({len(DOCS) - len(global_docs)} documents in {len(WORKSPACES)} workspaces).**
+  Department-owned procedures, runbooks, and control evidence. Create one
+  workspace per folder, import the folder's canonical PDFs into it
+  (`scope=workspace`, that workspace), and grant membership per
+  `WORKSPACES.md`:
+{workspace_lines}
+
+`WORKSPACES.md` is the catalogue (owning teams, purpose, membership guidance,
+full document lists, and the deliberate borderline calls);
+`corpus_structure.json` is the machine-readable equivalent for seeders.
+Customer-facing/public does not by itself make a document Global: the product
+catalog (MISC-01) and public API reference (MISC-02) are owner-controlled and
+stay in their workspaces. References (`related_documents`) that point into
+another workspace are informational only — retrieval never crosses a
+workspace boundary except to Global documents.
+
 ## Corpus shape
 
-- 50 logical documents organized into realistic functional categories:
-  Governance, Security and Privacy, Legal and Records, People and Workplace,
-  Finance, Engineering, Customer Operations, and other company functions.
-- The requested coverage balance is retained as five workstreams, with ten
-  documents in each:
+- 50 logical documents: {len(global_docs)} Global + {len(DOCS) - len(global_docs)} across {len(WORKSPACES)} workspaces.
+- The original coverage balance is retained in document content as five
+  workstreams, with ten documents in each (see the `workstream` column of
+  `manifest.csv`); filing above is independent of coverage. The original
+  functional grouping is likewise retained as the `functional_category`
+  column for provenance.
 {workstream_lines}
-- Functional folder categories and their document counts:
-  The files are grouped by their operating function, not by the five
-  requested coverage workstreams:
-{category_lines}
 - Each logical document has a canonical PDF with 30 numbered pages: at least
   1,500 PDF pages total.
 - Selected documents also have editable DOCX, 30-slide PPTX, structured CSV,
-  and/or PNG process-diagram companions. These companions are alternate views
-  or structured supplements, **not additional logical documents**.
+  and/or PNG process-diagram companions, filed beside their canonical PDF.
+  These companions are alternate views or structured supplements, **not
+  additional logical documents**.
 - Some canonical PDFs contain image-only scanned pages, listed in `manifest.csv`;
   other pages in those PDFs remain searchable.
 - Each page includes a scoped procedure, control/evidence requirements,
@@ -1325,11 +1620,15 @@ planning assumptions.
 
 ## Using the corpus
 
-Use the canonical PDFs as the one-per-document retrieval corpus. Importing both
-a PDF and its editable companion will duplicate content. Use DOCX/PPTX/CSV/PNG
-companions when testing native-format extraction or structured-data handling.
-The manifest maps each logical document to its canonical PDF and companions.
-`generate_corpus.py` recreates the files deterministically.
+Use the canonical PDFs as the one-per-document retrieval corpus, filed as
+above: `{GLOBAL_DIR}/` as global documents, each `{WORKSPACES_DIR}/<workspace>/`
+folder into the matching workspace. Importing both a PDF and its editable
+companion will duplicate content. Use DOCX/PPTX/CSV/PNG companions when
+testing native-format extraction or structured-data handling.
+`manifest.csv` maps each logical document to its scope, workspace, canonical
+PDF, and companions. `generate_corpus.py` recreates the files and this
+structure deterministically; its `GLOBAL_CODES` / `WORKSPACE_BY_CODE` mapping
+is the single source of truth for filing.
 """,
         encoding="utf-8",
     )
@@ -1340,6 +1639,24 @@ def validate() -> None:
         raise AssertionError(f"expected 50 logical documents, got {len(DOCS)}")
     if set(CATEGORY_BY_CODE) != {doc["code"] for doc in DOCS}:
         raise AssertionError("functional category mapping does not match document inventory")
+    known = {doc["code"] for doc in DOCS}
+    if GLOBAL_CODES & set(WORKSPACE_BY_CODE) or GLOBAL_CODES | set(WORKSPACE_BY_CODE) != known:
+        raise AssertionError("every document must be filed exactly once: Global XOR one workspace")
+    if set(WORKSPACE_BY_CODE.values()) != set(WORKSPACES):
+        raise AssertionError("workspace catalogue and assignments disagree")
+    scope_counts = Counter(doc["scope"] for doc in DOCS)
+    workspace_counts = Counter(doc["workspace"] for doc in DOCS if doc["workspace"])
+    if scope_counts != {"global": len(GLOBAL_CODES), "workspace": len(WORKSPACE_BY_CODE)}:
+        raise AssertionError(f"scope allocation incorrect: {dict(scope_counts)}")
+    if any(workspace_counts.get(ws, 0) == 0 for ws in WORKSPACES):
+        raise AssertionError(f"every workspace must hold at least one document: {dict(workspace_counts)}")
+    for doc in DOCS:
+        expected_folder = (
+            ROOT / GLOBAL_DIR if doc["scope"] == "global"
+            else ROOT / WORKSPACES_DIR / doc["workspace"]
+        )
+        if folder_for_doc(doc) != expected_folder:
+            raise AssertionError(f"{doc['code']} filed in unexpected folder")
     if set(PAGE_GUIDANCE) != set(PAGE_TOPICS) or any(
         len(PAGE_GUIDANCE[area]) != PAGE_COUNT for area in PAGE_TOPICS
     ):
@@ -1359,7 +1676,7 @@ def validate() -> None:
     pdf_total = 0
     for doc in DOCS:
         base = f"{doc['code']}_{slug(doc['title'])}"
-        folder = ROOT / doc["category"]
+        folder = folder_for_doc(doc)
         pdf_path = folder / f"{base}.pdf"
         if not pdf_path.exists():
             raise AssertionError(f"missing PDF: {pdf_path}")
@@ -1396,10 +1713,21 @@ def validate() -> None:
     manifest_rows = list(csv.DictReader((ROOT / "manifest.csv").open(encoding="utf-8-sig")))
     if len(manifest_rows) != 50:
         raise AssertionError("manifest must contain exactly 50 logical documents")
+    by_code = {doc["code"]: doc for doc in DOCS}
+    for row in manifest_rows:
+        doc = by_code[row["code"]]
+        if row["scope"] != doc["scope"] or row["workspace_slug"] != (doc["workspace"] or ""):
+            raise AssertionError(f"manifest filing disagrees with generator mapping: {row['code']}")
+        if not (ROOT / row["canonical_pdf"]).exists():
+            raise AssertionError(f"manifest PDF path does not exist: {row['code']}")
     category_counts = Counter(doc["category"] for doc in DOCS)
+    for node in (ROOT / "corpus_structure.json", ROOT / "WORKSPACES.md"):
+        if not node.exists():
+            raise AssertionError(f"missing structure artefact: {node}")
     print(
         f"Validated {len(DOCS)} documents, {pdf_total} PDF pages, "
-        f"workstream counts {counts}, functional categories {dict(category_counts)}"
+        f"workstream counts {counts}, functional categories {dict(category_counts)}, "
+        f"scopes {dict(scope_counts)}, workspaces {dict(workspace_counts)}"
     )
 
 
@@ -1408,7 +1736,7 @@ def generate() -> None:
         raise RuntimeError(f"Document inventory is not 50: {len(DOCS)}")
     ROOT.mkdir(parents=True, exist_ok=True)
     for doc in DOCS:
-        folder = ROOT / doc["category"]
+        folder = folder_for_doc(doc)
         folder.mkdir(parents=True, exist_ok=True)
         base = f"{doc['code']}_{slug(doc['title'])}"
         diagram_path = None
@@ -1423,6 +1751,8 @@ def generate() -> None:
         elif doc["source"] == "CSV":
             create_csv(doc, folder / f"{base}.csv")
     build_manifest()
+    write_workspace_catalog()
+    write_structure_json()
     write_readme()
     validate()
 

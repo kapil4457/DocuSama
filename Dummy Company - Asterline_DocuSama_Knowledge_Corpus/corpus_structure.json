@@ -1,0 +1,748 @@
+{
+  "corpus": "Asterline Systems, Inc.",
+  "scope_semantics": {
+    "global": "scope='global', workspaceId=NULL \u2014 retrievable by every organization member, in global chat and in every workspace",
+    "workspace": "scope='workspace', workspaceId=<workspace> \u2014 retrievable only inside that workspace, alongside the global documents"
+  },
+  "global": {
+    "folder": "01_Global",
+    "document_count": 14,
+    "documents": [
+      {
+        "code": "POL-01",
+        "title": "Code of Conduct and Workplace Ethics",
+        "owner": "Chief People Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Governance_Risk_and_Ethics",
+        "canonical_pdf": "01_Global/POL-01_Code_of_Conduct_and_Workplace_Ethics.pdf",
+        "companions": [
+          "01_Global/POL-01_Code_of_Conduct_and_Workplace_Ethics.docx"
+        ],
+        "related_documents": "POL-06; POL-10; FIN-05"
+      },
+      {
+        "code": "POL-02",
+        "title": "Information Security and Acceptable Use",
+        "owner": "Chief Information Security Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Security_Privacy_and_Trust",
+        "canonical_pdf": "01_Global/POL-02_Information_Security_and_Acceptable_Use.pdf",
+        "companions": [
+          "01_Global/POL-02_Information_Security_and_Acceptable_Use.docx",
+          "01_Global/POL-02_process_diagram.png"
+        ],
+        "related_documents": "POL-03; POL-04; ENG-06"
+      },
+      {
+        "code": "POL-03",
+        "title": "Privacy, Data Classification, and Personal Data Handling",
+        "owner": "Privacy Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Security_Privacy_and_Trust",
+        "canonical_pdf": "01_Global/POL-03_Privacy_Data_Classification_and_Personal_Data_Handling.pdf",
+        "companions": [
+          "01_Global/POL-03_Privacy_Data_Classification_and_Personal_Data_Handling.docx"
+        ],
+        "related_documents": "POL-02; POL-04; ENG-08"
+      },
+      {
+        "code": "POL-04",
+        "title": "Records Retention, Legal Hold, and Defensible Deletion",
+        "owner": "General Counsel",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Legal_Records_and_Contracting",
+        "canonical_pdf": "01_Global/POL-04_Records_Retention_Legal_Hold_and_Defensible_Deletion.pdf",
+        "companions": [],
+        "related_documents": "POL-03; POL-10; FIN-10"
+      },
+      {
+        "code": "POL-05",
+        "title": "Workplace Safety, Facilities, and Emergency Readiness",
+        "owner": "Director of Workplace Operations",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "People_and_Workplace",
+        "canonical_pdf": "01_Global/POL-05_Workplace_Safety_Facilities_and_Emergency_Readiness.pdf",
+        "companions": [
+          "01_Global/POL-05_process_diagram.png"
+        ],
+        "related_documents": "POL-01; OPS-06; OPS-09"
+      },
+      {
+        "code": "POL-06",
+        "title": "Enterprise Risk Management and Internal Controls",
+        "owner": "Chief Financial Officer and Risk Council",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Governance_Risk_and_Ethics",
+        "canonical_pdf": "01_Global/POL-06_Enterprise_Risk_Management_and_Internal_Controls.pdf",
+        "companions": [
+          "01_Global/POL-06_Enterprise_Risk_Management_and_Internal_Controls.docx"
+        ],
+        "related_documents": "POL-02; FIN-10; ENG-03"
+      },
+      {
+        "code": "POL-07",
+        "title": "Third-Party Risk and External Service Approval",
+        "owner": "Chief Procurement Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Supplier_Risk_and_Procurement",
+        "canonical_pdf": "01_Global/POL-07_Third_Party_Risk_and_External_Service_Approval.pdf",
+        "companions": [],
+        "related_documents": "POL-02; POL-03; FIN-05; OPS-08"
+      },
+      {
+        "code": "POL-08",
+        "title": "People Operations, Leave, and Flexible Work",
+        "owner": "Chief People Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "People_and_Workplace",
+        "canonical_pdf": "01_Global/POL-08_People_Operations_Leave_and_Flexible_Work.pdf",
+        "companions": [
+          "01_Global/POL-08_People_Operations_Leave_and_Flexible_Work.docx"
+        ],
+        "related_documents": "POL-01; POL-03; OPS-05"
+      },
+      {
+        "code": "POL-09",
+        "title": "Business Continuity and Enterprise Recovery",
+        "owner": "Chief Operating Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Business_Continuity_and_Incident_Response",
+        "canonical_pdf": "01_Global/POL-09_Business_Continuity_and_Enterprise_Recovery.pdf",
+        "companions": [],
+        "related_documents": "POL-06; ENG-03; OPS-04"
+      },
+      {
+        "code": "POL-10",
+        "title": "Speak-Up, Investigations, and Non-Retaliation",
+        "owner": "General Counsel and Chief People Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Governance_Risk_and_Ethics",
+        "canonical_pdf": "01_Global/POL-10_Speak_Up_Investigations_and_Non_Retaliation.pdf",
+        "companions": [],
+        "related_documents": "POL-01; POL-04; POL-06"
+      },
+      {
+        "code": "MISC-05",
+        "title": "Brand Voice, Editorial Standards, and Claims Review",
+        "owner": "Chief Marketing Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Product_Strategy_and_Market_Operations",
+        "canonical_pdf": "01_Global/MISC-05_Brand_Voice_Editorial_Standards_and_Claims_Review.pdf",
+        "companions": [
+          "01_Global/MISC-05_Brand_Voice_Editorial_Standards_and_Claims_Review.docx"
+        ],
+        "related_documents": "POL-03; ENG-10; MISC-01"
+      },
+      {
+        "code": "MISC-06",
+        "title": "Corporate Strategy, Objectives, and Operating Metrics",
+        "owner": "Chief Executive Officer",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Product_Strategy_and_Market_Operations",
+        "canonical_pdf": "01_Global/MISC-06_Corporate_Strategy_Objectives_and_Operating_Metrics.pdf",
+        "companions": [],
+        "related_documents": "FIN-03; OPS-03; ENG-03"
+      },
+      {
+        "code": "MISC-09",
+        "title": "Board Governance, Decisions, and Delegated Authority",
+        "owner": "Corporate Secretary",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Governance_Risk_and_Ethics",
+        "canonical_pdf": "01_Global/MISC-09_Board_Governance_Decisions_and_Delegated_Authority.pdf",
+        "companions": [],
+        "related_documents": "POL-01; POL-04; FIN-05"
+      },
+      {
+        "code": "MISC-10",
+        "title": "Enterprise Glossary, Acronyms, and Knowledge Map",
+        "owner": "Knowledge Management Lead",
+        "scope": "global",
+        "workspace_slug": null,
+        "workspace_name": null,
+        "functional_category": "Data_Governance_and_Knowledge",
+        "canonical_pdf": "01_Global/MISC-10_Enterprise_Glossary_Acronyms_and_Knowledge_Map.pdf",
+        "companions": [],
+        "related_documents": "ENG-01; OPS-01; MISC-01"
+      }
+    ]
+  },
+  "workspaces": [
+    {
+      "slug": "Finance_and_Accounting",
+      "name": "Finance and Accounting",
+      "folder": "02_Workspaces/Finance_and_Accounting",
+      "owning_teams": "Controller organization, Treasury, Revenue Operations, Tax, Payroll, Finance Operations",
+      "purpose": "Month-end close, accounting and revenue recognition, budgeting/forecasting, treasury, payables, billing/receivables, tax, payroll/equity accounting, expenses, and financial-reporting/audit control evidence. Department procedures and control evidence \u2014 not company policy (company-wide control expectations live in Global).",
+      "membership_guidance": "Finance staff and explicitly granted auditors/approvers only.",
+      "document_count": 10,
+      "documents": [
+        {
+          "code": "FIN-01",
+          "title": "Finance Operating Manual and Month-End Close",
+          "owner": "Controller",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Finance_Accounting_and_Close",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-01_Finance_Operating_Manual_and_Month_End_Close.pdf",
+          "companions": [
+            "02_Workspaces/Finance_and_Accounting/FIN-01_Finance_Operating_Manual_and_Month_End_Close.docx"
+          ],
+          "related_documents": "FIN-02; FIN-10; FIN-07"
+        },
+        {
+          "code": "FIN-02",
+          "title": "Corporate Accounting and Revenue Recognition",
+          "owner": "Technical Accounting Manager",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Finance_Accounting_and_Close",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-02_Corporate_Accounting_and_Revenue_Recognition.pdf",
+          "companions": [],
+          "related_documents": "FIN-01; FIN-06; MISC-01"
+        },
+        {
+          "code": "FIN-03",
+          "title": "Annual Budget, Rolling Forecast, and Scenario Planning",
+          "owner": "VP Finance and Business Partners",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Financial_Planning_and_Treasury",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-03_Annual_Budget_Rolling_Forecast_and_Scenario_Planning.pdf",
+          "companions": [
+            "02_Workspaces/Finance_and_Accounting/FIN-03_Annual_Budget_Rolling_Forecast_and_Scenario_Planning.docx"
+          ],
+          "related_documents": "FIN-01; FIN-04; ENG-03"
+        },
+        {
+          "code": "FIN-04",
+          "title": "Treasury, Liquidity, and Bank Account Controls",
+          "owner": "Treasurer",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Financial_Planning_and_Treasury",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-04_Treasury_Liquidity_and_Bank_Account_Controls.pdf",
+          "companions": [
+            "02_Workspaces/Finance_and_Accounting/FIN-04_Treasury_Liquidity_and_Bank_Account_Controls.csv",
+            "02_Workspaces/Finance_and_Accounting/FIN-04_process_diagram.png"
+          ],
+          "related_documents": "FIN-05; FIN-10; POL-07"
+        },
+        {
+          "code": "FIN-05",
+          "title": "Accounts Payable, Vendor Master, and Payment Runs",
+          "owner": "Accounts Payable Manager",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Procure_to_Pay_and_Expense",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-05_Accounts_Payable_Vendor_Master_and_Payment_Runs.pdf",
+          "companions": [
+            "02_Workspaces/Finance_and_Accounting/FIN-05_Accounts_Payable_Vendor_Master_and_Payment_Runs.csv"
+          ],
+          "related_documents": "POL-07; FIN-04; FIN-09"
+        },
+        {
+          "code": "FIN-06",
+          "title": "Billing, Accounts Receivable, Credit, and Collections",
+          "owner": "Director of Revenue Operations",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Revenue_Tax_and_Payroll",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-06_Billing_Accounts_Receivable_Credit_and_Collections.pdf",
+          "companions": [],
+          "related_documents": "FIN-02; MISC-01; OPS-03"
+        },
+        {
+          "code": "FIN-07",
+          "title": "Tax Operations and Regulatory Filing Calendar",
+          "owner": "Head of Tax",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Revenue_Tax_and_Payroll",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-07_Tax_Operations_and_Regulatory_Filing_Calendar.pdf",
+          "companions": [],
+          "related_documents": "FIN-01; FIN-06; POL-06"
+        },
+        {
+          "code": "FIN-08",
+          "title": "Payroll, Equity, and Benefits Accounting",
+          "owner": "Payroll Director and Controller",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Revenue_Tax_and_Payroll",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-08_Payroll_Equity_and_Benefits_Accounting.pdf",
+          "companions": [
+            "02_Workspaces/Finance_and_Accounting/FIN-08_Payroll_Equity_and_Benefits_Accounting.docx"
+          ],
+          "related_documents": "POL-03; POL-08; FIN-01"
+        },
+        {
+          "code": "FIN-09",
+          "title": "Employee Expenses, Travel, and Corporate Cards",
+          "owner": "Finance Operations Manager",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Procure_to_Pay_and_Expense",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-09_Employee_Expenses_Travel_and_Corporate_Cards.pdf",
+          "companions": [
+            "02_Workspaces/Finance_and_Accounting/FIN-09_Employee_Expenses_Travel_and_Corporate_Cards.csv"
+          ],
+          "related_documents": "POL-01; FIN-03; FIN-05"
+        },
+        {
+          "code": "FIN-10",
+          "title": "Financial Reporting, Audit, and Control Evidence",
+          "owner": "Corporate Controller",
+          "scope": "workspace",
+          "workspace_slug": "Finance_and_Accounting",
+          "workspace_name": "Finance and Accounting",
+          "functional_category": "Finance_Accounting_and_Close",
+          "canonical_pdf": "02_Workspaces/Finance_and_Accounting/FIN-10_Financial_Reporting_Audit_and_Control_Evidence.pdf",
+          "companions": [],
+          "related_documents": "FIN-01; FIN-06; POL-04"
+        }
+      ]
+    },
+    {
+      "slug": "Product_and_Platform_Engineering",
+      "name": "Product and Platform Engineering",
+      "folder": "02_Workspaces/Product_and_Platform_Engineering",
+      "owning_teams": "VP Engineering organization: Backend Platform, Document Platform, Database Reliability, Storage Platform, application/backend security, Developer Relations, Data Governance",
+      "purpose": "Product architecture and system boundaries, upload/versioning/tenant ownership, ingestion queue/leases/idempotency, malware scanning and file validation, multi-tenant API authorization, PostgreSQL/pgvector data contracts, object storage/encryption/lifecycle, the public API reference, and the operational data dictionary.",
+      "membership_guidance": "Engineering and data-platform staff.",
+      "document_count": 9,
+      "documents": [
+        {
+          "code": "ENG-01",
+          "title": "DocuSama Product Architecture and System Boundaries",
+          "owner": "VP Engineering",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Product_and_Platform_Engineering",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/ENG-01_DocuSama_Product_Architecture_and_System_Boundaries.pdf",
+          "companions": [
+            "02_Workspaces/Product_and_Platform_Engineering/ENG-01_DocuSama_Product_Architecture_and_System_Boundaries.pptx",
+            "02_Workspaces/Product_and_Platform_Engineering/ENG-01_process_diagram.png"
+          ],
+          "related_documents": "ENG-06; ENG-07; ENG-09; ENG-03"
+        },
+        {
+          "code": "ENG-02",
+          "title": "Document Upload, Versioning, and Tenant Ownership",
+          "owner": "Backend Platform Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Product_and_Platform_Engineering",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/ENG-02_Document_Upload_Versioning_and_Tenant_Ownership.pdf",
+          "companions": [
+            "02_Workspaces/Product_and_Platform_Engineering/ENG-02_Document_Upload_Versioning_and_Tenant_Ownership.docx"
+          ],
+          "related_documents": "POL-02; ENG-06; ENG-08"
+        },
+        {
+          "code": "ENG-03",
+          "title": "Ingestion Queue, Leases, Retries, and Idempotency",
+          "owner": "Document Platform Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Product_and_Platform_Engineering",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/ENG-03_Ingestion_Queue_Leases_Retries_and_Idempotency.pdf",
+          "companions": [
+            "02_Workspaces/Product_and_Platform_Engineering/ENG-03_Ingestion_Queue_Leases_Retries_and_Idempotency.pptx"
+          ],
+          "related_documents": "ENG-04; ENG-05; OPS-07"
+        },
+        {
+          "code": "ENG-04",
+          "title": "Malware Scanning and File Validation",
+          "owner": "Application Security Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Security_Privacy_and_Trust",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/ENG-04_Malware_Scanning_and_File_Validation.pdf",
+          "companions": [],
+          "related_documents": "POL-02; POL-07; ENG-03"
+        },
+        {
+          "code": "ENG-06",
+          "title": "Multi-Tenant API Authorization and Security Boundaries",
+          "owner": "Backend Security Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Product_and_Platform_Engineering",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/ENG-06_Multi_Tenant_API_Authorization_and_Security_Boundaries.pdf",
+          "companions": [
+            "02_Workspaces/Product_and_Platform_Engineering/ENG-06_Multi_Tenant_API_Authorization_and_Security_Boundaries.docx"
+          ],
+          "related_documents": "POL-02; ENG-02; ENG-06"
+        },
+        {
+          "code": "ENG-07",
+          "title": "PostgreSQL, pgvector, and Data Contract Operations",
+          "owner": "Database Reliability Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Product_and_Platform_Engineering",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/ENG-07_PostgreSQL_pgvector_and_Data_Contract_Operations.pdf",
+          "companions": [
+            "02_Workspaces/Product_and_Platform_Engineering/ENG-07_PostgreSQL_pgvector_and_Data_Contract_Operations.docx"
+          ],
+          "related_documents": "ENG-01; ENG-09; POL-09"
+        },
+        {
+          "code": "ENG-08",
+          "title": "Object Storage, Encryption, and Document Lifecycle",
+          "owner": "Storage Platform Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Product_and_Platform_Engineering",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/ENG-08_Object_Storage_Encryption_and_Document_Lifecycle.pdf",
+          "companions": [],
+          "related_documents": "POL-03; POL-04; ENG-02"
+        },
+        {
+          "code": "MISC-02",
+          "title": "Public API and Integration Reference",
+          "owner": "Developer Relations Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Product_and_Platform_Engineering",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/MISC-02_Public_API_and_Integration_Reference.pdf",
+          "companions": [
+            "02_Workspaces/Product_and_Platform_Engineering/MISC-02_Public_API_and_Integration_Reference.pptx"
+          ],
+          "related_documents": "ENG-02; ENG-04; ENG-06"
+        },
+        {
+          "code": "MISC-07",
+          "title": "Operational Data Dictionary and Benchmark Dataset",
+          "owner": "Data Governance Lead",
+          "scope": "workspace",
+          "workspace_slug": "Product_and_Platform_Engineering",
+          "workspace_name": "Product and Platform Engineering",
+          "functional_category": "Data_Governance_and_Knowledge",
+          "canonical_pdf": "02_Workspaces/Product_and_Platform_Engineering/MISC-07_Operational_Data_Dictionary_and_Benchmark_Dataset.pdf",
+          "companions": [
+            "02_Workspaces/Product_and_Platform_Engineering/MISC-07_Operational_Data_Dictionary_and_Benchmark_Dataset.csv",
+            "02_Workspaces/Product_and_Platform_Engineering/MISC-07_process_diagram.png"
+          ],
+          "related_documents": "ENG-03; ENG-07; FIN-10"
+        }
+      ]
+    },
+    {
+      "slug": "Document_Intelligence_and_AI",
+      "name": "Document Intelligence and AI",
+      "folder": "02_Workspaces/Document_Intelligence_and_AI",
+      "owning_teams": "Document Intelligence, Applied AI, and AI Platform leads",
+      "purpose": "Docling extraction/OCR/visual fallback, retrieval/ranking/citation integrity, and agentic RAG/tool-use/answer guardrails. Extraction- and model-quality material, kept separate from platform infrastructure.",
+      "membership_guidance": "Document intelligence and applied-AI staff.",
+      "document_count": 3,
+      "documents": [
+        {
+          "code": "ENG-05",
+          "title": "Docling Extraction, OCR, and Visual Fallback",
+          "owner": "Document Intelligence Lead",
+          "scope": "workspace",
+          "workspace_slug": "Document_Intelligence_and_AI",
+          "workspace_name": "Document Intelligence and AI",
+          "functional_category": "Document_Intelligence_and_AI",
+          "canonical_pdf": "02_Workspaces/Document_Intelligence_and_AI/ENG-05_Docling_Extraction_OCR_and_Visual_Fallback.pdf",
+          "companions": [
+            "02_Workspaces/Document_Intelligence_and_AI/ENG-05_process_diagram.png"
+          ],
+          "related_documents": "ENG-04; ENG-10; ENG-09"
+        },
+        {
+          "code": "ENG-09",
+          "title": "Retrieval, Ranking, and Citation Integrity",
+          "owner": "Applied AI Lead",
+          "scope": "workspace",
+          "workspace_slug": "Document_Intelligence_and_AI",
+          "workspace_name": "Document Intelligence and AI",
+          "functional_category": "Document_Intelligence_and_AI",
+          "canonical_pdf": "02_Workspaces/Document_Intelligence_and_AI/ENG-09_Retrieval_Ranking_and_Citation_Integrity.pdf",
+          "companions": [
+            "02_Workspaces/Document_Intelligence_and_AI/ENG-09_Retrieval_Ranking_and_Citation_Integrity.pptx"
+          ],
+          "related_documents": "ENG-06; ENG-07; ENG-09; ENG-02"
+        },
+        {
+          "code": "ENG-10",
+          "title": "Agentic RAG, Tool Use, and Answer Guardrails",
+          "owner": "AI Platform Lead",
+          "scope": "workspace",
+          "workspace_slug": "Document_Intelligence_and_AI",
+          "workspace_name": "Document Intelligence and AI",
+          "functional_category": "Document_Intelligence_and_AI",
+          "canonical_pdf": "02_Workspaces/Document_Intelligence_and_AI/ENG-10_Agentic_RAG_Tool_Use_and_Answer_Guardrails.pdf",
+          "companions": [
+            "02_Workspaces/Document_Intelligence_and_AI/ENG-10_Agentic_RAG_Tool_Use_and_Answer_Guardrails.pptx"
+          ],
+          "related_documents": "ENG-02; ENG-04; ENG-05; ENG-09; POL-03"
+        }
+      ]
+    },
+    {
+      "slug": "Customer_Support_and_Success",
+      "name": "Customer Support and Success",
+      "folder": "02_Workspaces/Customer_Support_and_Success",
+      "owning_teams": "VP Customer Experience, VP Customer Success, Support Engineering, Trust Operations",
+      "purpose": "Support intake and case ownership, customer success/adoption/renewal health, trust-center customer assurance and audit requests, and support escalation/safe diagnostics. Customer-handling procedures.",
+      "membership_guidance": "Support, customer-success, and trust-operations staff.",
+      "document_count": 4,
+      "documents": [
+        {
+          "code": "OPS-01",
+          "title": "Customer Support Intake and Case Ownership",
+          "owner": "VP Customer Experience",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Support_and_Success",
+          "workspace_name": "Customer Support and Success",
+          "functional_category": "Customer_Support_and_Success",
+          "canonical_pdf": "02_Workspaces/Customer_Support_and_Success/OPS-01_Customer_Support_Intake_and_Case_Ownership.pdf",
+          "companions": [
+            "02_Workspaces/Customer_Support_and_Success/OPS-01_Customer_Support_Intake_and_Case_Ownership.docx"
+          ],
+          "related_documents": "OPS-04; OPS-10; POL-03"
+        },
+        {
+          "code": "OPS-03",
+          "title": "Customer Success, Adoption, and Renewal Health",
+          "owner": "VP Customer Success",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Support_and_Success",
+          "workspace_name": "Customer Support and Success",
+          "functional_category": "Customer_Support_and_Success",
+          "canonical_pdf": "02_Workspaces/Customer_Support_and_Success/OPS-03_Customer_Success_Adoption_and_Renewal_Health.pdf",
+          "companions": [],
+          "related_documents": "FIN-03; FIN-06; MISC-03"
+        },
+        {
+          "code": "OPS-08",
+          "title": "Trust Center, Customer Assurance, and Audit Requests",
+          "owner": "Trust Operations Lead",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Support_and_Success",
+          "workspace_name": "Customer Support and Success",
+          "functional_category": "Security_Privacy_and_Trust",
+          "canonical_pdf": "02_Workspaces/Customer_Support_and_Success/OPS-08_Trust_Center_Customer_Assurance_and_Audit_Requests.pdf",
+          "companions": [
+            "02_Workspaces/Customer_Support_and_Success/OPS-08_Trust_Center_Customer_Assurance_and_Audit_Requests.docx"
+          ],
+          "related_documents": "POL-03; POL-07; ENG-10"
+        },
+        {
+          "code": "OPS-10",
+          "title": "Support Escalation, Troubleshooting, and Safe Diagnostics",
+          "owner": "Support Engineering Manager",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Support_and_Success",
+          "workspace_name": "Customer Support and Success",
+          "functional_category": "Customer_Support_and_Success",
+          "canonical_pdf": "02_Workspaces/Customer_Support_and_Success/OPS-10_Support_Escalation_Troubleshooting_and_Safe_Diagnostics.pdf",
+          "companions": [],
+          "related_documents": "OPS-01; OPS-04; ENG-03"
+        }
+      ]
+    },
+    {
+      "slug": "Customer_Implementation_and_Commercial",
+      "name": "Customer Implementation and Commercial",
+      "folder": "02_Workspaces/Customer_Implementation_and_Commercial",
+      "owning_teams": "Implementation, Product organization, Product Marketing, Revenue Operations/Deal Desk, Customer Education",
+      "purpose": "Customer onboarding/implementation, product catalog/plans/service commitments, customer segments/use cases/fit criteria, customer contracting/order forms/deal desk, and customer enablement/administrator training. Commercial terms material.",
+      "membership_guidance": "Implementation, product, marketing, revenue-operations, and education staff, plus named deal approvers.",
+      "document_count": 5,
+      "documents": [
+        {
+          "code": "OPS-02",
+          "title": "Customer Onboarding and Implementation",
+          "owner": "Director of Implementation",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Implementation_and_Commercial",
+          "workspace_name": "Customer Implementation and Commercial",
+          "functional_category": "Customer_Implementation_and_Commercial",
+          "canonical_pdf": "02_Workspaces/Customer_Implementation_and_Commercial/OPS-02_Customer_Onboarding_and_Implementation.pdf",
+          "companions": [
+            "02_Workspaces/Customer_Implementation_and_Commercial/OPS-02_Customer_Onboarding_and_Implementation.docx"
+          ],
+          "related_documents": "POL-03; ENG-02; OPS-03"
+        },
+        {
+          "code": "MISC-01",
+          "title": "DocuSama Product Catalog, Plans, and Service Commitments",
+          "owner": "Chief Product Officer",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Implementation_and_Commercial",
+          "workspace_name": "Customer Implementation and Commercial",
+          "functional_category": "Customer_Implementation_and_Commercial",
+          "canonical_pdf": "02_Workspaces/Customer_Implementation_and_Commercial/MISC-01_DocuSama_Product_Catalog_Plans_and_Service_Commitments.pdf",
+          "companions": [
+            "02_Workspaces/Customer_Implementation_and_Commercial/MISC-01_DocuSama_Product_Catalog_Plans_and_Service_Commitments.docx"
+          ],
+          "related_documents": "FIN-02; FIN-06; OPS-02"
+        },
+        {
+          "code": "MISC-03",
+          "title": "Customer Segments, Use Cases, and Fit Criteria",
+          "owner": "Product Marketing Director",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Implementation_and_Commercial",
+          "workspace_name": "Customer Implementation and Commercial",
+          "functional_category": "Customer_Implementation_and_Commercial",
+          "canonical_pdf": "02_Workspaces/Customer_Implementation_and_Commercial/MISC-03_Customer_Segments_Use_Cases_and_Fit_Criteria.pdf",
+          "companions": [],
+          "related_documents": "MISC-01; OPS-02; ENG-10"
+        },
+        {
+          "code": "MISC-04",
+          "title": "Customer Contracting, Order Forms, and Deal Desk",
+          "owner": "General Counsel and Revenue Operations",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Implementation_and_Commercial",
+          "workspace_name": "Customer Implementation and Commercial",
+          "functional_category": "Legal_Records_and_Contracting",
+          "canonical_pdf": "02_Workspaces/Customer_Implementation_and_Commercial/MISC-04_Customer_Contracting_Order_Forms_and_Deal_Desk.pdf",
+          "companions": [],
+          "related_documents": "FIN-02; MISC-01; POL-07"
+        },
+        {
+          "code": "MISC-08",
+          "title": "Customer Enablement and Administrator Training",
+          "owner": "Customer Education Lead",
+          "scope": "workspace",
+          "workspace_slug": "Customer_Implementation_and_Commercial",
+          "workspace_name": "Customer Implementation and Commercial",
+          "functional_category": "Customer_Implementation_and_Commercial",
+          "canonical_pdf": "02_Workspaces/Customer_Implementation_and_Commercial/MISC-08_Customer_Enablement_and_Administrator_Training.pdf",
+          "companions": [
+            "02_Workspaces/Customer_Implementation_and_Commercial/MISC-08_Customer_Enablement_and_Administrator_Training.docx"
+          ],
+          "related_documents": "MISC-01; MISC-03; OPS-02"
+        }
+      ]
+    },
+    {
+      "slug": "IT_Workplace_and_Operations",
+      "name": "IT, Workplace and Operations",
+      "folder": "02_Workspaces/IT_Workplace_and_Operations",
+      "owning_teams": "IT Operations, IT Asset Management, Workplace Operations, Incident Management, Document Operations",
+      "purpose": "Internal IT helpdesk and identity lifecycle, hardware/software asset inventory, workplace administration/travel/visitor management, incident command and customer communications, and document-processing operations/queue recovery. Internal operations runbooks.",
+      "membership_guidance": "IT, workplace, incident-management, and document-operations staff.",
+      "document_count": 5,
+      "documents": [
+        {
+          "code": "OPS-04",
+          "title": "Incident Command, Severity, and Customer Communications",
+          "owner": "Incident Management Director",
+          "scope": "workspace",
+          "workspace_slug": "IT_Workplace_and_Operations",
+          "workspace_name": "IT, Workplace and Operations",
+          "functional_category": "Business_Continuity_and_Incident_Response",
+          "canonical_pdf": "02_Workspaces/IT_Workplace_and_Operations/OPS-04_Incident_Command_Severity_and_Customer_Communications.pdf",
+          "companions": [
+            "02_Workspaces/IT_Workplace_and_Operations/OPS-04_process_diagram.png"
+          ],
+          "related_documents": "POL-09; ENG-03; OPS-01"
+        },
+        {
+          "code": "OPS-05",
+          "title": "Internal IT Helpdesk and Identity Lifecycle",
+          "owner": "IT Operations Manager",
+          "scope": "workspace",
+          "workspace_slug": "IT_Workplace_and_Operations",
+          "workspace_name": "IT, Workplace and Operations",
+          "functional_category": "IT_Service_and_Asset_Management",
+          "canonical_pdf": "02_Workspaces/IT_Workplace_and_Operations/OPS-05_Internal_IT_Helpdesk_and_Identity_Lifecycle.pdf",
+          "companions": [
+            "02_Workspaces/IT_Workplace_and_Operations/OPS-05_Internal_IT_Helpdesk_and_Identity_Lifecycle.csv",
+            "02_Workspaces/IT_Workplace_and_Operations/OPS-05_process_diagram.png"
+          ],
+          "related_documents": "POL-02; POL-08; OPS-09"
+        },
+        {
+          "code": "OPS-06",
+          "title": "Workplace Administration, Travel, and Visitor Management",
+          "owner": "Workplace Operations Manager",
+          "scope": "workspace",
+          "workspace_slug": "IT_Workplace_and_Operations",
+          "workspace_name": "IT, Workplace and Operations",
+          "functional_category": "People_and_Workplace",
+          "canonical_pdf": "02_Workspaces/IT_Workplace_and_Operations/OPS-06_Workplace_Administration_Travel_and_Visitor_Management.pdf",
+          "companions": [],
+          "related_documents": "POL-05; FIN-09; POL-02"
+        },
+        {
+          "code": "OPS-07",
+          "title": "Document Processing Operations and Queue Recovery",
+          "owner": "Document Operations Manager",
+          "scope": "workspace",
+          "workspace_slug": "IT_Workplace_and_Operations",
+          "workspace_name": "IT, Workplace and Operations",
+          "functional_category": "Business_Continuity_and_Incident_Response",
+          "canonical_pdf": "02_Workspaces/IT_Workplace_and_Operations/OPS-07_Document_Processing_Operations_and_Queue_Recovery.pdf",
+          "companions": [],
+          "related_documents": "ENG-03; ENG-04; ENG-05; ENG-07"
+        },
+        {
+          "code": "OPS-09",
+          "title": "Hardware, Software, and Configuration Asset Inventory",
+          "owner": "IT Asset Manager",
+          "scope": "workspace",
+          "workspace_slug": "IT_Workplace_and_Operations",
+          "workspace_name": "IT, Workplace and Operations",
+          "functional_category": "IT_Service_and_Asset_Management",
+          "canonical_pdf": "02_Workspaces/IT_Workplace_and_Operations/OPS-09_Hardware_Software_and_Configuration_Asset_Inventory.pdf",
+          "companions": [
+            "02_Workspaces/IT_Workplace_and_Operations/OPS-09_Hardware_Software_and_Configuration_Asset_Inventory.csv"
+          ],
+          "related_documents": "POL-02; POL-07; FIN-05"
+        }
+      ]
+    }
+  ]
+}
