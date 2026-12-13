@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Loader2, Plug, ToggleLeft, ToggleRight, Copy, Check, Sparkles } from "lucide-react";
@@ -69,8 +69,9 @@ export default function SettingsPage() {
   const { success, error: toastError } = useToastHelpers();
 
   const [text, setText] = useState("");
-  const [enabled, setEnabled] = useState(false);
-  const [hasConfig, setHasConfig] = useState(false);
+  // True only after a successful load: guards Save so a failed first
+  // load can never submit {config: null} over the stored config.
+  const [loadedOk, setLoadedOk] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toolCalling, setToolCalling] = useState(true);
@@ -81,21 +82,19 @@ export default function SettingsPage() {
     if (ready && !user) router.replace("/login");
   }, [ready, user, router]);
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<McpSettings>("/user/mcp/config");
-      setText(pretty(res.config));
-      setEnabled(res.enabled);
-      setHasConfig(res.config !== null);
-      setToolCalling(res.tool_calling ?? true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load MCP settings");
-    } finally {
-      setLoading(false);
-    }
+  const load = useCallback(() => {
+    if (!user) return Promise.resolve();
+    return apiFetch<McpSettings>("/user/mcp/config")
+      .then((res) => {
+        setText(pretty(res.config));
+        setLoadedOk(true);
+        setError(null);
+        setToolCalling(res.tool_calling ?? true);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to load MCP settings");
+      })
+      .finally(() => setLoading(false));
   }, [user]);
 
   useEffect(() => {
@@ -112,8 +111,7 @@ export default function SettingsPage() {
         body: JSON.stringify(body),
       });
       setText(pretty(res.config));
-      setEnabled(res.enabled);
-      setHasConfig(res.config !== null);
+      setLoadedOk(true);
       setToolCalling(res.tool_calling ?? true);
       if (res.config && res.embeddings_synced === false) {
         toastError(
@@ -146,12 +144,24 @@ export default function SettingsPage() {
           : "Tool calling disabled — fast pipeline answers.",
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update tool calling");
+      const message = err instanceof Error ? err.message : "Failed to update tool calling";
+      setError(message);
+      toastError("Failed to update tool calling", message);
     } finally {
       setTogglingToolCalling(false);
     }
   };
 
+
+  const clientError = useMemo(() => clientValidate(text), [text]);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    []
+  );
 
   if (!ready || !user) {
     return (
@@ -161,10 +171,8 @@ export default function SettingsPage() {
     );
   }
 
-  const clientError = clientValidate(text);
-
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 animate-in fade-in duration-300 px-4 py-10">
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
       <div className="flex items-center gap-2.5">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       </div>
@@ -172,7 +180,7 @@ export default function SettingsPage() {
         Tool calling and personal integrations for your account.
       </p>
 
-      <section className="mt-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800 dark:border-zinc-700">
+      <section className="mt-6 rounded-2xl border border-zinc-200/70 bg-white p-5 shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <Sparkles className="size-4 text-zinc-400" />
           Tool calling
@@ -204,7 +212,7 @@ export default function SettingsPage() {
       </section>
 
       {toolCalling && (
-      <section className="mt-8 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800 dark:border-zinc-700">
+      <section className="mt-8 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4 dark:border-zinc-800/70">
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -221,7 +229,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="space-y-3 px-5 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="mcp-config" className="text-sm font-medium">
               Configuration
               <span className="ml-2 text-xs font-normal text-zinc-400">
@@ -229,43 +237,61 @@ export default function SettingsPage() {
               </span>
             </label>
             <button
+              type="button"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(SAMPLE_CONFIG);
                   setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                } catch {}
+                  if (copiedTimer.current) clearTimeout(copiedTimer.current);
+                  copiedTimer.current = setTimeout(() => setCopied(false), 1500);
+                } catch {
+                  toastError("Could not copy sample", "Copy the sample from the placeholder text instead.");
+                }
               }}
-              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200/70"
+              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200/70 dark:focus-visible:ring-zinc-300/30"
             >
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copied ? "Copied" : "Insert sample"}
+              {copied ? "Copied" : "Copy sample"}
             </button>
           </div>
           <textarea
             id="mcp-config"
+            aria-describedby={(clientError || error) ? "mcp-config-error" : undefined}
+            aria-invalid={!!clientError}
             value={text}
             onChange={(e) => setText(e.target.value)}
             spellCheck={false}
             rows={12}
             placeholder={SAMPLE_CONFIG}
-            className="w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/50 p-3.5 font-mono text-xs leading-relaxed outline-none transition-colors focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/40 dark:focus:border-zinc-500 dark:bg-zinc-800/50"
+            className="w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/50 p-3.5 font-mono text-xs leading-relaxed outline-none transition-colors focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/40 dark:focus:border-zinc-500"
           />
           {(clientError || error) && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 font-mono text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+            <p
+              id="mcp-config-error"
+              role="alert"
+              className="rounded-lg bg-red-50 px-3 py-2 font-mono text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300"
+            >
               {clientError ?? error}
             </p>
           )}
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <p className="text-[11px] text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <p className="min-w-[200px] flex-1 text-[11px] text-zinc-400">
               Saving replaces your previous configuration. Use the toggle to turn MCP
               tool access on or off account-wide without deleting the config.
             </p>
             <div className="flex shrink-0 gap-2">
-              <Button variant="outline" onClick={load} disabled={saving || loading} className="cursor-pointer">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setLoading(true);
+                  void load();
+                }}
+                disabled={saving || loading}
+                className="cursor-pointer disabled:cursor-not-allowed"
+              >
                 Reset
               </Button>
-              <Button onClick={save} disabled={saving || loading || !!clientError} className="cursor-pointer disabled:cursor-not-allowed">
+              <Button onClick={save} disabled={saving || loading || !loadedOk || !!clientError} className="cursor-pointer disabled:cursor-not-allowed">
                 {saving && <Loader2 className="size-4 animate-spin" />}
                 {saving ? "Saving…" : "Save configuration"}
               </Button>

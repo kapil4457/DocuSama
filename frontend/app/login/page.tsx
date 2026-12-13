@@ -2,13 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Loader2, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { setUser, useAuthState, type AuthUser } from "@/lib/auth";
+import { API_BASE } from "@/lib/config";
+
+/** Internal post-login destination from ?next= (open-redirect safe). */
+function safeNextPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (
+    next &&
+    next.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.startsWith("/login") &&
+    !next.startsWith("/change-password")
+  ) {
+    return next;
+  }
+  return "/";
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,7 +37,7 @@ export default function LoginPage() {
   // home — or into the forced password-change flow for temporary passwords.
   useEffect(() => {
     if (!ready || !user) return;
-    router.replace(user.passwordChangeRequired ? "/change-password" : "/");
+    router.replace(user.passwordChangeRequired ? "/change-password" : safeNextPath());
   }, [ready, user, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,16 +45,19 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const data = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"}/user/login`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+      const data = await fetch(`${API_BASE}/user/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
+      }).then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(
+            typeof body?.detail === "string"
+              ? body.detail
+              : `Login failed (${res.status})`
+          );
         }
-      ).then(async (res) => {
-        const body = await res.json();
-        if (!res.ok) throw new Error(body?.detail ?? `Login failed (${res.status})`);
         return body;
       });
 
@@ -54,7 +72,7 @@ export default function LoginPage() {
         passwordChangeRequired: Boolean(data.passwordChangeRequired),
       };
       setUser(user);
-      router.push(user.passwordChangeRequired ? "/change-password" : "/");
+      router.push(user.passwordChangeRequired ? "/change-password" : safeNextPath());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -69,7 +87,7 @@ export default function LoginPage() {
           <span className="mx-auto mb-2 flex size-10 items-center justify-center rounded-xl bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950">
             <MessageSquare className="size-5" />
           </span>
-          <CardTitle className="text-xl">Welcome back</CardTitle>
+          <CardTitle as="h1" className="text-xl">Welcome back</CardTitle>
           <CardDescription>Log in to your DocuSama account</CardDescription>
         </CardHeader>
         <CardContent>
@@ -84,6 +102,9 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
+                disabled={loading}
+                aria-describedby={error ? "login-error" : undefined}
+                aria-invalid={error ? true : undefined}
               />
             </div>
             <div className="space-y-1.5">
@@ -96,10 +117,17 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
+                disabled={loading}
+                aria-describedby={error ? "login-error" : undefined}
+                aria-invalid={error ? true : undefined}
               />
             </div>
             {error && (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+              <p
+                id="login-error"
+                role="alert"
+                className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400"
+              >
                 {error}
               </p>
             )}

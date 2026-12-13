@@ -1,26 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Coins, Loader2, ChevronLeft, Save, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { useAuth } from "@/lib/auth";
+import { useAuthState } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
 import { useToastHelpers } from "@/components/ui/toast";
 import { RateLimitError } from "@/lib/rate-limit";
 import {
   AiCreditOrgSummary,
   AllocationHistoryEntry,
-  currentPeriod,
   fetchAllocationHistory,
   fetchOrgCreditSummary,
   fetchOrgSpendTimeseries,
   setAiCreditAllocation,
   MonthlySpendPoint,
 } from "@/lib/ai-credits";
-import { OrgSpendChart } from "@/components/stats/spend-charts";
+import dynamic from "next/dynamic";
+
+const OrgSpendChart = dynamic(() =>
+  import("@/components/stats/spend-charts").then((m) => m.OrgSpendChart)
+);
 
 interface MemberRow {
   id: string;
@@ -32,7 +35,7 @@ interface MemberRow {
 /** Org super-admin view: grant monthly AI credits per member and see the
  * per-member usage that forms the org's monthly charging basis. */
 export default function AiCreditsPage() {
-  const user = useAuth();
+  const { user, ready } = useAuthState();
   const router = useRouter();
   const { success, error: toastError } = useToastHelpers();
 
@@ -41,6 +44,10 @@ export default function AiCreditsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState("");
+  // Uncommitted period text: typing must not fetch. Committed after a
+  // 300ms pause (or on blur) once it looks like a YYYY-MM period.
+  const [periodDraft, setPeriodDraft] = useState<string | null>(null);
+  const lastLoadKeyRef = useRef<string | null>(null);
   // pending edits keyed by userId
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -51,34 +58,66 @@ export default function AiCreditsPage() {
   const [historyByUser, setHistoryByUser] = useState<Record<string, AllocationHistoryEntry[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [historyLoading, setHistoryLoading] = useState<string | null>(null);
+  const usageByUser = useMemo(
+    () => new Map((summary?.usage ?? []).map((u) => [u.userId, u])),
+    [summary]
+  );
 
   const isAdmin = user?.role === "org_super_admin" || user?.role === "super_admin";
   const orgId = user?.organizationId ?? null;
 
-  const load = useCallback(async () => {
-    if (!orgId) return;
-    try {
-      const [data, memberRes, ts] = await Promise.all([
+  useEffect(() => {
+    if (ready && !user) {
+      router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    }
+  }, [ready, user, router]);
+
+  const load = useCallback(
+    (force = false) => {
+      if (!orgId) return Promise.resolve();
+      const key = `${orgId}|${period}`;
+      if (!force && lastLoadKeyRef.current === key) return Promise.resolve();
+      lastLoadKeyRef.current = key;
+      return Promise.all([
         fetchOrgCreditSummary(orgId, period),
         apiFetch<{ users: MemberRow[] }>(
-          `/user/organization/${orgId}/users?page=1&pageSize=100`
+          `/user/organization/${encodeURIComponent(orgId)}/users?page=1&pageSize=100`
         ),
         fetchOrgSpendTimeseries(orgId, 6),
-      ]);
-      setSummary(data);
-      setMembers(memberRes.users ?? []);
-      setTimeseries(ts.months ?? []);
-      setPeriod(data.period);
-      setAllocations(Object.fromEntries(
-        (data.allocations ?? []).map((a) => [a.userId, a.monthlyCents / 100])
-      ));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load AI credits");
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, period]);
+      ])
+        .then(([data, memberRes, ts]) => {
+          setSummary(data);
+          setMembers(memberRes.users ?? []);
+          setTimeseries(ts.months ?? []);
+          setPeriod(data.period);
+          setPeriodDraft(data.period);
+          setAllocations(
+            Object.fromEntries(
+              (data.allocations ?? []).map((a) => [a.userId, a.monthlyCents / 100])
+            )
+          );
+          setError(null);
+        })
+        .catch((e) => {
+          setError(e instanceof Error ? e.message : "Failed to load AI credits");
+        })
+        .finally(() => setLoading(false));
+    },
+    [orgId, period]
+  );
+
+  useEffect(() => {
+    if (!isAdmin || !orgId) return;
+    void load();
+  }, [isAdmin, orgId, load]);
+
+  // Debounce period typing into a commit (valid YYYY-MM or empty = current).
+  useEffect(() => {
+    if (periodDraft === null || periodDraft === period) return;
+    if (periodDraft !== "" && !/^\d{4}-\d{2}$/.test(periodDraft)) return;
+    const t = setTimeout(() => setPeriod(periodDraft), 300);
+    return () => clearTimeout(t);
+  }, [periodDraft, period]);
 
   const toggleHistory = async (userId: string) => {
     const next = !historyOpen[userId];
@@ -94,37 +133,6 @@ export default function AiCreditsPage() {
       setHistoryLoading(null);
     }
   };
-
-  useEffect(() => {
-    if (!isAdmin || !orgId) return;
-    let alive = true;
-    (async () => {
-      try {
-        const [data, memberRes, ts] = await Promise.all([
-          fetchOrgCreditSummary(orgId, period),
-          apiFetch<{ users: MemberRow[] }>(
-            `/user/organization/${orgId}/users?page=1&pageSize=100`
-          ),
-          fetchOrgSpendTimeseries(orgId, 6),
-        ]);
-        if (!alive) return;
-        setSummary(data);
-        setMembers(memberRes.users ?? []);
-        setTimeseries(ts.months ?? []);
-        setPeriod(data.period);
-        setAllocations(Object.fromEntries(
-          (data.allocations ?? []).map((a) => [a.userId, a.monthlyCents / 100])
-        ));
-        setError(null);
-      } catch (e) {
-        if (!alive) return;
-        setError(e instanceof Error ? e.message : "Failed to load AI credits");
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-    return () => { alive = false; };
-  }, [isAdmin, orgId, period]);
 
   const save = async (userId: string) => {
     const raw = drafts[userId];
@@ -143,7 +151,7 @@ export default function AiCreditsPage() {
         return next;
       });
       success("Allocation saved", `$${value.toFixed(2)}/month granted`);
-      load();
+      void load(true);
     } catch (e) {
       if (e instanceof RateLimitError) {
         toastError("Rate limited", `Try again in ${e.retryAfterSeconds}s`);
@@ -155,7 +163,7 @@ export default function AiCreditsPage() {
     }
   };
 
-  if (!user) {
+  if (!ready || !user) {
     return (
       <main className="flex flex-1 items-center justify-center px-4">
         <Loader2 className="size-6 animate-spin text-zinc-400" />
@@ -166,13 +174,33 @@ export default function AiCreditsPage() {
   if (!isAdmin) {
     return (
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
-        <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+        <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-800">
           <h1 className="text-lg font-semibold">AI credits</h1>
           <p className="mt-2 text-sm text-zinc-500">
             Only organization super admins can manage member AI credit
             allocations. Your own balance is on your profile page.
           </p>
-          <Button variant="outline" className="mt-4" onClick={() => router.push("/settings")}>
+          <Button variant="outline" className="mt-4" onClick={() => router.push("/profile")}>
+            <ChevronLeft className="size-4" /> Back
+          </Button>
+        </div>
+      </main>
+    );
+  }
+
+  if (!orgId) {
+    // Platform super admins have no organization of their own, so there
+    // are no member allocations to manage here.
+    return (
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
+        <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-800">
+          <h1 className="text-lg font-semibold">AI credits</h1>
+          <p className="mt-2 text-sm text-zinc-500">
+            AI credit allocations are managed per organization. Open an
+            organization from Manage Organizations to adjust its members&apos;
+            budgets.
+          </p>
+          <Button variant="outline" className="mt-4" onClick={() => router.push("/")}>
             <ChevronLeft className="size-4" /> Back
           </Button>
         </div>
@@ -181,7 +209,7 @@ export default function AiCreditsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 animate-in fade-in duration-300 px-4 py-10">
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
@@ -203,28 +231,28 @@ export default function AiCreditsPage() {
           <Loader2 className="size-6 animate-spin text-zinc-400" />
         </div>
       ) : error ? (
-        <div className="mt-8 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300">
+        <div className="mt-8 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
           {error}
         </div>
       ) : (
         <>
           <section className="mt-8">
             <div className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-              <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+              <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800">
                 <div className="text-xs uppercase tracking-wide text-zinc-500">Ingestion (period)</div>
                 <div className="mt-1 text-lg font-semibold tabular-nums">
                   ${(summary?.ingestionCostUsd ?? 0).toFixed(2)}
                 </div>
                 <div className="text-[11px] text-zinc-500">document embedding</div>
               </div>
-              <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+              <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800">
                 <div className="text-xs uppercase tracking-wide text-zinc-500">Response (period)</div>
                 <div className="mt-1 text-lg font-semibold tabular-nums">
                   ${(summary?.responseCostUsd ?? 0).toFixed(2)}
                 </div>
                 <div className="text-[11px] text-zinc-500">chat & generation</div>
               </div>
-              <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+              <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800">
                 <div className="text-xs uppercase tracking-wide text-zinc-500">Total (period)</div>
                 <div className="mt-1 text-lg font-semibold tabular-nums">
                   ${(summary?.totalCostUsd ?? 0).toFixed(2)}
@@ -246,8 +274,18 @@ export default function AiCreditsPage() {
               </Badge>
               <div className="ml-auto flex items-center gap-2">
                 <Input
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
+                  value={periodDraft ?? period}
+                  onChange={(e) => setPeriodDraft(e.target.value)}
+                  onBlur={() => {
+                    if (
+                      periodDraft !== null &&
+                      periodDraft !== period &&
+                      periodDraft !== "" &&
+                      !/^\d{4}-\d{2}$/.test(periodDraft)
+                    ) {
+                      setPeriodDraft(period);
+                    }
+                  }}
                   placeholder="YYYY-MM"
                   className="w-28"
                   aria-label="Billing period"
@@ -259,15 +297,15 @@ export default function AiCreditsPage() {
                 No AI usage recorded for this period yet.
               </p>
             ) : (
-              <div className="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800 dark:border-zinc-700">
-                <div className="overflow-x-auto"><table className="w-full text-sm">
-                  <thead className="bg-zinc-50 text-left text-xs uppercase tracking-wide text-zinc-500/50 dark:bg-zinc-800/50">
+              <div className="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800">
+                <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+                  <thead className="bg-zinc-50 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-800/50">
                     <tr>
-                      <th className="px-4 py-2.5">Member</th>
-                      <th className="px-4 py-2.5 text-right">Calls</th>
-                      <th className="px-4 py-2.5 text-right">Ingestion</th>
-                      <th className="px-4 py-2.5 text-right">Response</th>
-                      <th className="px-4 py-2.5 text-right">Total</th>
+                      <th scope="col" className="px-4 py-2.5">Member</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">Calls</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">Ingestion</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">Response</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">Total</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -278,9 +316,9 @@ export default function AiCreditsPage() {
                           <div className="text-xs text-zinc-500">{u.userEmail}</div>
                         </td>
                         <td className="px-4 py-2.5 text-right tabular-nums">{u.calls}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{u.ingestionUsd.toFixed(2)}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{u.responseUsd.toFixed(2)}</td>
-                        <td className="px-4 py-2.5 text-right font-medium tabular-nums">{u.costUsd.toFixed(2)}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums">${u.ingestionUsd.toFixed(2)}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums">${u.responseUsd.toFixed(2)}</td>
+                        <td className="px-4 py-2.5 text-right font-medium tabular-nums">${u.costUsd.toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -302,11 +340,11 @@ export default function AiCreditsPage() {
               {members.map((m) => {
                 const allocation = allocations[m.id];
                 const draft = drafts[m.id];
-                const usage = summary?.usage.find((u) => u.userId === m.id);
+                const usage = usageByUser.get(m.id);
                 return (
+                  <Fragment key={m.id}>
                   <div
-                    key={m.id}
-                    className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700"
+                    className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800"
                   >
                     <div className="min-w-40 flex-1">
                       <div className="text-sm font-medium">{m.name}</div>
@@ -314,7 +352,7 @@ export default function AiCreditsPage() {
                     </div>
                     <span className="text-xs tabular-nums text-zinc-500">
                       {usage
-                        ? `${usage.ingestionUsd.toFixed(2)} ing + ${usage.responseUsd.toFixed(2)} resp`
+                        ? `$${usage.ingestionUsd.toFixed(2)} ing + $${usage.responseUsd.toFixed(2)} resp`
                         : "no usage"}
                     </span>
                     <Badge>
@@ -353,10 +391,8 @@ export default function AiCreditsPage() {
                       History
                     </Button>
                   </div>
-                );
-              })}
-              {members.filter((m) => historyOpen[m.id]).map((m) => (
-                <div key={`hist-${m.id}`} className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800/60 dark:bg-zinc-800/50 dark:border-zinc-700">
+                  {historyOpen[m.id] && (
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800/60 dark:bg-zinc-800/50">
                   <div className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
                     Allocation history — {m.name}
                   </div>
@@ -389,7 +425,10 @@ export default function AiCreditsPage() {
                     </ul>
                   )}
                 </div>
-              ))}
+                  )}
+                  </Fragment>
+                );
+              })}
             </div>
           </section>
         </>

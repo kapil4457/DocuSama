@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MonthlySpendPoint, UserSpendPoint } from "@/lib/ai-credits";
 
 /**
@@ -32,15 +32,27 @@ const fmtPeriod = (p: string) => {
 };
 
 function useSeriesColors() {
-  return useMemo(() => {
-    // CSS custom props swap light/dark; JS needs concrete values for SVG fills,
-    // so resolve from the document when available.
-    if (typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
-      return DARK_SERIES;
-    }
-    return LIGHT_SERIES;
+  // CSS classes swap light/dark; JS needs concrete values for SVG fills,
+  // so track the `.dark` class on <html> live (theme init script keeps it
+  // in sync with the OS preference).
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const sync = () =>
+      setDark(document.documentElement.classList.contains("dark"));
+    sync();
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", sync);
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => {
+      mq.removeEventListener("change", sync);
+      observer.disconnect();
+    };
   }, []);
+  return dark ? DARK_SERIES : LIGHT_SERIES;
 }
 
 // ---------------------------------------------------------------- org chart
@@ -174,7 +186,7 @@ export function OrgSpendChart({ months }: { months: MonthlySpendPoint[] }) {
         </summary>
         <table className="mt-2 w-full text-xs">
           <thead className="text-left text-zinc-500">
-            <tr><th className="py-1">Month</th><th className="py-1 text-right">Spend</th><th className="py-1 text-right">Members</th></tr>
+            <tr><th scope="col" className="py-1">Month</th><th scope="col" className="py-1 text-right">Spend</th><th scope="col" className="py-1 text-right">Members</th></tr>
           </thead>
           <tbody>
             {months.map((m) => (
@@ -289,7 +301,7 @@ export function UserSpendChart({ months }: { months: UserSpendPoint[] }) {
         </summary>
         <table className="mt-2 w-full text-xs">
           <thead className="text-left text-zinc-500">
-            <tr><th className="py-1">Month</th><th className="py-1 text-right">Response</th><th className="py-1 text-right">Ingestion</th><th className="py-1 text-right">Total</th></tr>
+            <tr><th scope="col" className="py-1">Month</th><th scope="col" className="py-1 text-right">Response</th><th scope="col" className="py-1 text-right">Ingestion</th><th scope="col" className="py-1 text-right">Total</th></tr>
           </thead>
           <tbody>
             {months.map((m) => (

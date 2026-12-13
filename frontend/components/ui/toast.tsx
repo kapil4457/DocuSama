@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from "react";
+import { createContext, useContext, useMemo, useRef, useState, useCallback, useEffect, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,8 +42,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts([]);
   }, []);
 
+  const value = useMemo(
+    () => ({ toasts, toast, dismiss, dismissAll }),
+    [toasts, toast, dismiss, dismissAll]
+  );
+
   return (
-    <ToastContext.Provider value={{ toasts, toast, dismiss, dismissAll }}>
+    <ToastContext.Provider value={value}>
       {children}
       <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </ToastContext.Provider>
@@ -64,8 +69,7 @@ function ToastContainer({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id
   return createPortal(
     <div
       className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-96 max-w-[calc(100vw-2rem)] pointer-events-none"
-      aria-live="polite"
-      aria-atomic="true"
+      // No aria-live here: each toast is role="alert", which announces itself.
     >
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={onDismiss} />
@@ -85,13 +89,24 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   const Icon = icons[toast.type];
 
   // Auto-dismiss after the toast's duration (default 5s, 8s for errors;
-  // duration <= 0 means "stay until dismissed").
+  // duration <= 0 means "stay until dismissed"). Hover/focus pauses the
+  // countdown (and the progress bar) with its remaining time preserved.
   const autoDismiss = toast.duration !== undefined && toast.duration > 0;
+  const [paused, setPaused] = useState(false);
+  const startedRef = useRef(0);
+  const remainingRef = useRef(toast.duration ?? 0);
   useEffect(() => {
-    if (!autoDismiss || !toast.duration) return;
-    const timer = setTimeout(() => onDismiss(toast.id), toast.duration);
-    return () => clearTimeout(timer);
-  }, [toast.id, toast.duration, autoDismiss, onDismiss]);
+    if (!autoDismiss || !toast.duration || paused) return;
+    startedRef.current = Date.now();
+    const timer = setTimeout(() => onDismiss(toast.id), remainingRef.current);
+    return () => {
+      clearTimeout(timer);
+      remainingRef.current = Math.max(
+        0,
+        remainingRef.current - (Date.now() - startedRef.current)
+      );
+    };
+  }, [toast.id, toast.duration, autoDismiss, onDismiss, paused]);
 
   const baseStyles = "relative overflow-hidden flex items-start gap-3 p-4 rounded-xl border shadow-lg backdrop-blur-sm pointer-events-auto animate-in slide-in-from-right duration-300 ease-out";
   const typeStyles = {
@@ -102,12 +117,22 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   };
 
   return (
-    <div className={cn(baseStyles, typeStyles[toast.type])} role="alert">
+    <div
+      className={cn(baseStyles, typeStyles[toast.type])}
+      role="alert"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+    >
       {autoDismiss && (
         <span
           aria-hidden="true"
-          className="absolute bottom-0 left-0 h-0.5 w-full origin-left bg-current opacity-30"
-          style={{ animation: `toast-timer ${toast.duration}ms linear forwards` }}
+          className="toast-timer-bar absolute bottom-0 left-0 h-0.5 w-full origin-left bg-current opacity-30"
+          style={{
+            animation: `toast-timer ${toast.duration}ms linear forwards`,
+            animationPlayState: paused ? "paused" : "running",
+          }}
         />
       )}
       <Icon className="size-5 shrink-0 mt-0.5" aria-hidden="true" />
@@ -116,8 +141,9 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
         {toast.message && <p className="mt-1 text-sm opacity-80">{toast.message}</p>}
       </div>
       <button
+        type="button"
         onClick={() => onDismiss(toast.id)}
-        className="shrink-0 rounded-md p-1 opacity-50 hover:opacity-100 transition-opacity"
+        className="shrink-0 cursor-pointer rounded-md p-1 opacity-50 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         aria-label="Dismiss"
       >
         <X className="size-4" />
@@ -129,16 +155,19 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
 // Convenience helpers
 export function useToastHelpers() {
   const { toast, dismiss, dismissAll } = useToast();
-  return {
-    success: (title: string, message?: string, duration?: number) =>
-      toast({ type: "success", title, message, duration }),
-    error: (title: string, message?: string, duration?: number) =>
-      toast({ type: "error", title, message, duration }),
-    warning: (title: string, message?: string, duration?: number) =>
-      toast({ type: "warning", title, message, duration }),
-    info: (title: string, message?: string, duration?: number) =>
-      toast({ type: "info", title, message, duration }),
-    dismiss,
-    dismissAll,
-  };
+  return useMemo(
+    () => ({
+      success: (title: string, message?: string, duration?: number) =>
+        toast({ type: "success", title, message, duration }),
+      error: (title: string, message?: string, duration?: number) =>
+        toast({ type: "error", title, message, duration }),
+      warning: (title: string, message?: string, duration?: number) =>
+        toast({ type: "warning", title, message, duration }),
+      info: (title: string, message?: string, duration?: number) =>
+        toast({ type: "info", title, message, duration }),
+      dismiss,
+      dismissAll,
+    }),
+    [toast, dismiss, dismissAll]
+  );
 }

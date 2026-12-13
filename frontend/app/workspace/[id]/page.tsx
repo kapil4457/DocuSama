@@ -2,7 +2,7 @@
 
 import { use, Suspense, useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { uploadDocument, createUploadKeyTracker, mediaTypeFor } from "@/lib/upload";
+import { createUploadKeyTracker, mediaTypeFor, ACCEPTED_EXTENSIONS } from "@/lib/upload-utils";
 import { useToastHelpers } from "@/components/ui/toast";
 import {
   ArrowLeft,
@@ -26,7 +26,6 @@ import {
   Plus,
 } from "lucide-react";
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -34,7 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
-import { useAuth } from "@/lib/auth";
+import { canUploadDocuments, useAuthState } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
 import { createConversation, deleteConversation, listConversations, type ConversationDTO } from "@/lib/chat";
 import { ReviewActionsPanel } from "@/components/documents/review-actions-panel";
@@ -71,7 +70,9 @@ export default function WorkspacePage({ params }: PageProps<"/workspace/[id]">) 
 function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const user = useAuth();
+  const { user, ready } = useAuthState();
+  const { error: toastError } = useToastHelpers();
+  const userId = user?.userId;
   const [workspace, setWorkspace] = useState<WorkspaceDetail | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationDTO[] | null>(null);
@@ -90,46 +91,49 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
   const isCreator = workspace?.creatorId === user?.userId;
   const canManage = isCreator || user?.role === "org_super_admin";
 
-  const loadWorkspace = useCallback(async () => {
-    if (id === "new") {
-      const name = new URLSearchParams(window.location.search).get("name");
-      setWorkspace({ id: "new", name: name ?? "New workspace", creatorId: user?.userId ?? "", memberCount: 1 });
-      return;
+  useEffect(() => {
+    if (ready && !user) {
+      router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     }
-    try {
-      const detail = await apiFetch<WorkspaceDetail>(`/workspace/${id}`);
-      setWorkspace(detail);
-    } catch (err) {
-      setWorkspaceError(err instanceof Error ? err.message : "Failed to load workspace");
-    }
-  }, [id, user?.userId]);
+  }, [ready, user, router]);
+
+  const loadWorkspace = useCallback(
+    () =>
+      apiFetch<WorkspaceDetail>(`/workspace/${encodeURIComponent(id)}`)
+        .then((detail) => setWorkspace(detail))
+        .catch((err) =>
+          setWorkspaceError(err instanceof Error ? err.message : "Failed to load workspace")
+        ),
+    [id]
+  );
 
   useEffect(() => {
+    if (!ready || !userId) return;
     loadWorkspace();
-  }, [loadWorkspace]);
+  }, [loadWorkspace, ready, userId]);
 
   // Conversations linked to THIS workspace (the current user's threads only —
   // conversations are user-owned). The standalone /chat page is the hub for
   // global-scope and cross-scope browsing.
   const loadConversations = useCallback(() => {
-    if (id === "new") return;
     listConversations(id)
       .then((res) => setConversations(res.conversations))
       .catch(() => setConversations([]));
   }, [id]);
 
   useEffect(() => {
+    if (!ready || !userId) return;
     loadConversations();
-  }, [loadConversations]);
+  }, [loadConversations, ready, userId]);
 
   // Document count is visible from the start — fetched independently of the
   // Documents panel (which only loads its full list once opened).
   useEffect(() => {
-    if (id === "new") return;
-    apiFetch<{ total: number }>(`/document/list?workspaceId=${id}&page=1&pageSize=1`)
+    if (!ready || !userId) return;
+    apiFetch<{ total: number }>(`/document/list?workspaceId=${encodeURIComponent(id)}&page=1&pageSize=1`)
       .then((res) => setDocCount(res.total))
       .catch(() => setDocCount(null));
-  }, [id, workspace?.id]);
+  }, [id, workspace?.id, ready, userId]);
 
   const startConversation = async () => {
     if (creatingConversation) return;
@@ -138,7 +142,10 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
       const res = await createConversation(id, "New conversation");
       router.push(`/chat/${res.conversation.id}`);
     } catch (err) {
-      console.error(err);
+      toastError(
+        "Failed to create conversation",
+        err instanceof Error ? err.message : "Please try again."
+      );
     } finally {
       setCreatingConversation(false);
     }
@@ -152,7 +159,9 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
     const btn = menuBtnRef.current;
     if (btn) {
       const rect = btn.getBoundingClientRect();
-      setMenuPos({ top: rect.bottom + 4, left: rect.right - 224 });
+      const menuWidth = 192; // w-48
+      const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+      setMenuPos({ top: rect.bottom + 4, left });
     }
     setMenuOpen(true);
   };
@@ -178,8 +187,8 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 animate-in fade-in duration-300 flex-col px-4 pb-0 self-stretch">
-      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200/70 py-3 dark:border-zinc-800/70 dark:border-zinc-700">
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-0 self-stretch">
+      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200/70 py-3 dark:border-zinc-800/70">
         <Button variant="ghost" size="icon" onClick={() => router.push("/workspaces")} aria-label="Back to workspaces">
           <ArrowLeft className="size-4" />
         </Button>
@@ -193,10 +202,12 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
           <FileText className="size-4" />
           Documents{docCount !== null ? ` (${docCount})` : ""}
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => setUploadOpen(true)}>
-          <Upload className="size-4" />
-          Upload
-        </Button>
+        {canUploadDocuments(user) && (
+          <Button variant="ghost" size="sm" onClick={() => setUploadOpen(true)}>
+            <Upload className="size-4" />
+            Upload
+          </Button>
+        )}
         <div className="relative">
           <Button ref={menuBtnRef} variant="ghost" size="icon" onClick={openMenu} aria-label="Workspace options" aria-expanded={menuOpen}>
             <MoreVertical className="size-4" />
@@ -250,11 +261,11 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
           <ul className="space-y-2">
             {conversations.map((c) => (
               <li key={c.id}>
-                <Link
-                  href={`/chat/${c.id}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:border-zinc-700 dark:hover:bg-zinc-800/50 dark:hover:border-zinc-600"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
+                <div className="flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:hover:bg-zinc-800/50">
+                  <Link
+                    href={`/chat/${encodeURIComponent(c.id)}`}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
+                  >
                     <MessageSquare className="size-4 shrink-0 text-zinc-400" />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
@@ -264,23 +275,17 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
                         {new Date(c.created_at).toLocaleString()}
                       </span>
                     </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`Delete conversation ${c.title}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setDeleteTarget(c);
-                      }}
-                      className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                    <ChevronRight className="size-4 shrink-0 text-zinc-400" />
-                  </span>
-                </Link>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`Delete conversation ${c.title}`}
+                    onClick={() => setDeleteTarget(c)}
+                    className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-red-950/40 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                  <ChevronRight className="size-4 shrink-0 text-zinc-400" />
+                </div>
               </li>
             ))}
           </ul>
@@ -288,6 +293,7 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
       </div>
 
       <RenameDialog
+        key={renameOpen ? `rename-${workspace.name}` : "rename-closed"}
         open={renameOpen}
         workspace={workspace}
         onClose={() => setRenameOpen(false)}
@@ -302,9 +308,10 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
           setDeleteTarget(null);
         }}
       />
-      <ShareDialog open={shareOpen} workspaceId={workspace.id} canManage={canManage} onClose={() => setShareOpen(false)} />
+      <ShareDialog key={shareOpen ? "share-open" : "share-closed"} open={shareOpen} workspaceId={workspace.id} canManage={canManage} onClose={() => setShareOpen(false)} />
       <DeleteDialog open={deleteOpen} workspaceId={workspace.id} name={workspace.name} onClose={() => setDeleteOpen(false)} />
       <UploadDialog
+        key={uploadOpen ? "upload-open" : "upload-closed"}
         open={uploadOpen}
         workspaceId={workspace.id}
         workspaceName={workspace.name}
@@ -312,10 +319,11 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
         onUploaded={() => loadWorkspace()}
       />
       <DocumentsPanel
+        key={docsOpen ? "docs-open" : "docs-closed"}
         open={docsOpen}
         workspaceId={workspace.id}
         currentUserId={user?.userId}
-        privileged={isCreator || user?.role === "org_admin"}
+        privileged={isCreator || user?.role === "org_admin" || user?.role === "org_super_admin"}
         onClose={() => setDocsOpen(false)}
         onChanged={() => loadWorkspace()}
         onCountChange={setDocCount}
@@ -339,20 +347,39 @@ function WorkspaceMenu({
   onRename: () => void;
   onDelete: () => void;
 }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    const onScrollOrResize = () => onClose();
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, [onClose]);
+
   if (typeof document === "undefined") return null;
   return createPortal(
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
+        role="menu"
+        aria-label="Workspace options"
         className="fixed z-50 w-48 rounded-xl border border-zinc-200/80 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-800 origin-top-right animate-in drop-in duration-200 ease-out-soft"
         style={{ top: pos.top, left: pos.left }}
       >
         <button
+          type="button"
+          role="menuitem"
           onClick={() => {
             onClose();
             onShare();
           }}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer/70"
+          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
         >
           <Users className="size-4 text-zinc-400" />
           Members
@@ -360,21 +387,25 @@ function WorkspaceMenu({
         {canManage && (
           <>
             <button
+              type="button"
+              role="menuitem"
               onClick={() => {
                 onClose();
                 onRename();
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer/70"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
             >
               <Pencil className="size-4 text-zinc-400" />
               Rename
             </button>
             <button
+              type="button"
+              role="menuitem"
               onClick={() => {
                 onClose();
                 onDelete();
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
             >
               <Trash2 className="size-4" />
               Delete workspace
@@ -398,26 +429,22 @@ function RenameDialog({
   onClose: () => void;
   onRenamed: (name: string) => void;
 }) {
+  // Keyed by open state at the call site: remounts with fresh state per open.
   const [name, setName] = useState(workspace.name ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (open) {
-      setName(workspace.name ?? "");
-      setError(null);
-    }
-  }, [open, workspace.name]);
-
   const submit = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
     setSaving(true);
     setError(null);
     try {
-      await apiFetch(`/workspace/${workspace.id}`, {
+      await apiFetch(`/workspace/${encodeURIComponent(workspace.id)}`, {
         method: "PATCH",
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name: trimmed }),
       });
-      onRenamed(name);
+      onRenamed(trimmed);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to rename workspace");
@@ -433,20 +460,26 @@ function RenameDialog({
         <DialogDescription>Pick a name that tells people what this thread is for.</DialogDescription>
       </DialogHeader>
       <DialogClose onClose={onClose} />
-      <div className="space-y-4">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!saving) void submit();
+        }}
+      >
         <div className="space-y-1.5">
           <Label htmlFor="ws-rename">Workspace name</Label>
-          <Input id="ws-rename" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input id="ws-rename" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required />
         </div>
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={!name.trim() || saving}>
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={!name.trim() || saving} className="cursor-pointer disabled:cursor-not-allowed">
             {saving && <Loader2 className="size-4 animate-spin" />}
             Save
           </Button>
         </div>
-      </div>
+      </form>
     </Dialog>
   );
 }
@@ -463,15 +496,18 @@ function ShareDialog({
   onClose: () => void;
 }) {
   const [members, setMembers] = useState<MemberRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [removeCandidate, setRemoveCandidate] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
+  // Keyed by open state at the call site: remounts fresh (loading=true
+  // initial state above) each time it opens.
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    apiFetch<{ members: MemberRow[] }>(`/workspace/${workspaceId}/members`)
+    apiFetch<{ members: MemberRow[] }>(`/workspace/${encodeURIComponent(workspaceId)}/members`)
       .then((res) => setMembers(res.members))
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load members"))
       .finally(() => setLoading(false));
@@ -481,12 +517,12 @@ function ShareDialog({
     setAdding(true);
     setError(null);
     try {
-      await apiFetch(`/workspace/${workspaceId}/members`, {
+      await apiFetch(`/workspace/${encodeURIComponent(workspaceId)}/members`, {
         method: "POST",
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: email.trim() }),
       });
       setEmail("");
-      const res = await apiFetch<{ members: MemberRow[] }>(`/workspace/${workspaceId}/members`);
+      const res = await apiFetch<{ members: MemberRow[] }>(`/workspace/${encodeURIComponent(workspaceId)}/members`);
       setMembers(res.members);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add member");
@@ -496,11 +532,17 @@ function ShareDialog({
   };
 
   const removeMember = async (memberId: string) => {
+    if (removingId) return;
+    setRemovingId(memberId);
+    setError(null);
     try {
-      await apiFetch(`/workspace/${workspaceId}/members/${memberId}`, { method: "DELETE" });
+      await apiFetch(`/workspace/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(memberId)}`, { method: "DELETE" });
       setMembers((m) => m.filter((x) => x.id !== memberId));
+      setRemoveCandidate(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to remove member");
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -517,20 +559,32 @@ function ShareDialog({
       <DialogClose onClose={onClose} />
       <div className="space-y-4">
         {canManage && (
-          <div className="flex gap-2">
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!adding) void addMember();
+            }}
+          >
+            <Label htmlFor="ws-share-email" className="sr-only">
+              Member email
+            </Label>
             <Input
+              id="ws-share-email"
               type="email"
+              required
+              autoComplete="email"
               placeholder="teammate@company.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <Button onClick={addMember} disabled={!email.trim() || adding}>
+            <Button type="submit" disabled={!email.trim() || adding} className="cursor-pointer disabled:cursor-not-allowed">
               {adding ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
               Add
             </Button>
-          </div>
+          </form>
         )}
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
         {loading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="size-5 animate-spin text-zinc-400" />
@@ -538,7 +592,7 @@ function ShareDialog({
         ) : (
           <ul className="max-h-64 space-y-1 overflow-y-auto">
             {members.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-zinc-50/50 transition-colors/50 dark:hover:bg-zinc-800/50">
+              <li key={m.id} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-zinc-50/50 transition-colors dark:hover:bg-zinc-800/50">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-950/5 text-[11px] font-semibold text-zinc-600 dark:bg-white/10 dark:text-zinc-400">
                   {m.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
                 </span>
@@ -549,20 +603,46 @@ function ShareDialog({
                 {m.isCreator ? (
                   <Badge>creator</Badge>
                 ) : (
-                  canManage && (
+                  canManage &&
+                  (removeCandidate === m.id ? (
+                    <span className="inline-flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={removingId !== null}
+                        onClick={() => removeMember(m.id)}
+                        className="cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {removingId === m.id ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                        Remove
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={removingId !== null}
+                        onClick={() => setRemoveCandidate(null)}
+                        className="cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        Cancel
+                      </Button>
+                    </span>
+                  ) : (
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-8 text-zinc-400 hover:text-red-600 dark:hover:text-red-400"
+                      className="size-8 cursor-pointer text-zinc-400 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
                       aria-label={`Remove ${m.name}`}
-                      onClick={() => removeMember(m.id)}
+                      onClick={() => setRemoveCandidate(m.id)}
                     >
                       <X className="size-4" />
                     </Button>
-                  )
+                  ))
                 )}
               </li>
             ))}
+            {members.length === 0 && (
+              <li className="px-3 py-6 text-center text-sm text-zinc-500">No members yet.</li>
+            )}
           </ul>
         )}
       </div>
@@ -589,7 +669,7 @@ function DeleteDialog({
     setDeleting(true);
     setError(null);
     try {
-      await apiFetch(`/workspace/${workspaceId}`, { method: "DELETE" });
+      await apiFetch(`/workspace/${encodeURIComponent(workspaceId)}`, { method: "DELETE" });
       router.push("/workspaces");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete workspace");
@@ -603,7 +683,7 @@ function DeleteDialog({
       <DialogHeader>
         <DialogTitle>Delete workspace</DialogTitle>
         <DialogDescription>
-          Delete "{name}" permanently? Messages in it will be lost. Members keep their accounts.
+          Delete &quot;{name}&quot; permanently? Messages in it will be lost. Members keep their accounts.
         </DialogDescription>
       </DialogHeader>
       <DialogClose onClose={onClose} />
@@ -630,7 +710,7 @@ function DeleteConversationModal({
   onClose: () => void;
   onDeleted: (id: string) => void;
 }) {
-  const { success, error: toastError } = useToastHelpers();
+  const { success } = useToastHelpers();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -643,9 +723,7 @@ function DeleteConversationModal({
       success("Conversation deleted", res.message);
       onDeleted(conversation.id);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to delete conversation";
-      setError(msg);
-      toastError("Failed", msg);
+      setError(err instanceof Error ? err.message : "Failed to delete conversation");
     } finally {
       setDeleting(false);
     }
@@ -696,13 +774,11 @@ function UploadDialog({
   const keyTracker = useRef(createUploadKeyTracker());
   const { success, error: toastError } = useToastHelpers();
 
+  // Keyed by open state at the call site: remounts fresh each open.
   useEffect(() => {
     if (!open) return;
-    setItems([]);
-    setError(null);
-    keyTracker.current.reset();
     apiFetch<{ documents: { documentId: string; name: string; mediaTypes: string[] }[] }>(
-      `/document/list?workspaceId=${workspaceId}&pageSize=100`
+      `/document/list?workspaceId=${encodeURIComponent(workspaceId)}&pageSize=100`
     )
       .then((res) => setExistingDocs(res.documents))
       .catch(() => setExistingDocs([]));
@@ -736,6 +812,29 @@ function UploadDialog({
       toastError("Upload failed", msg);
       return;
     }
+    const unnamed = items.filter((it) => !it.name.trim());
+    if (unnamed.length > 0) {
+      const msg = "Give every file a display name before uploading.";
+      setError(msg);
+      toastError("Upload failed", msg);
+      return;
+    }
+    const emptyFiles = items.filter((it) => it.file.size === 0);
+    if (emptyFiles.length > 0) {
+      const msg = `These files are empty: ${emptyFiles.map((it) => it.file.name).join(", ")}`;
+      setError(msg);
+      toastError("Upload failed", msg);
+      return;
+    }
+    const badType = items.filter(
+      (it) => !ACCEPTED_EXTENSIONS.includes((it.file.name.split(".").pop() ?? "").toLowerCase())
+    );
+    if (badType.length > 0) {
+      const msg = `Unsupported file type: ${badType.map((it) => it.file.name).join(", ")}. Accepted: ${ACCEPTED_EXTENSIONS.join(", ").toUpperCase()}.`;
+      setError(msg);
+      toastError("Upload failed", msg);
+      return;
+    }
     // Final target-conflict check (belt and braces — the UI prevents it).
     const targets = new Map<string, string>();
     for (const it of items) {
@@ -753,6 +852,8 @@ function UploadDialog({
     setError(null);
     const failed: string[] = [];
     let uploadedCount = 0;
+    // Load the hashing/upload implementation only when actually uploading.
+    const { uploadDocument } = await import("@/lib/upload");
     for (const it of items) {
       try {
         await uploadDocument(
@@ -769,43 +870,45 @@ function UploadDialog({
         );
         uploadedCount += 1;
       } catch (err) {
-        failed.push(it.file.name);
+        failed.push(
+          `${it.file.name}: ${err instanceof Error ? err.message : "upload failed"}`
+        );
       }
     }
-    onUploaded();
-    onClose();
-    setItems([]);
-    keyTracker.current.reset();
+    setUploading(false);
     if (failed.length === 0) {
+      onUploaded();
+      onClose();
+      setItems([]);
+      keyTracker.current.reset();
       success(
         uploadedCount === 1 ? "Upload complete" : `${uploadedCount} files uploaded`,
         "Documents uploaded successfully",
       );
     } else {
-      if (uploadedCount > 0) {
-        success("Partially uploaded", `${uploadedCount} of ${items.length} files uploaded`);
-      }
+      // Keep the dialog (and the selected files) open so failures can be
+      // corrected and retried; succeeded files replay idempotently.
+      if (uploadedCount > 0) onUploaded();
       toastError(
         failed.length === 1 ? "Upload failed" : `${failed.length} uploads failed`,
         `Failed: ${failed.join(", ")}`,
       );
     }
-    setUploading(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !uploading && onClose()}>
       <DialogHeader>
         <DialogTitle>Upload to {workspaceName}</DialogTitle>
         <DialogDescription>These documents will only be available inside this workspace.</DialogDescription>
       </DialogHeader>
-      <DialogClose onClose={onClose} />
+      <DialogClose onClose={() => { if (!uploading) onClose(); }} />
       <div className="space-y-4">
         <label
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors ${
+          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-zinc-950/30 focus-within:border-zinc-400 dark:focus-within:ring-zinc-300/30 dark:focus-within:border-zinc-500 ${
             items.length > 0
-              ? "border-zinc-950/20 bg-zinc-50 dark:border-zinc-100/20/40 dark:bg-zinc-800/50"
-              : "border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:border-zinc-600/40/50 dark:hover:bg-zinc-800/50"
+              ? "border-zinc-950/20 bg-zinc-50 dark:border-zinc-100/20 dark:bg-zinc-800/50"
+              : "border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:border-zinc-600/40 dark:hover:bg-zinc-800/50"
           }`}
         >
           <input
@@ -847,7 +950,7 @@ function UploadDialog({
           return (
             <div
               key={index}
-              className="space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50 dark:border-zinc-700"
+              className="space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-950 dark:text-zinc-50">
@@ -875,7 +978,7 @@ function UploadDialog({
                   id={`ws-doc-version-${index}`}
                   value={item.versionOf}
                   onChange={(e) => setVersionTarget(index, e.target.value)}
-                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer dark:border-zinc-700"
+                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer"
                 >
                   <option value="new">New document</option>
                   {existingDocs
@@ -903,10 +1006,10 @@ function UploadDialog({
         </div>
 
         {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
+          <Button variant="outline" disabled={uploading} onClick={onClose} className="cursor-pointer disabled:cursor-not-allowed">Cancel</Button>
           <Button onClick={startUpload} disabled={items.length === 0 || uploading} className="cursor-pointer disabled:cursor-not-allowed">
             {uploading && <Loader2 className="size-4 animate-spin" />}
             {uploading ? "Uploading…" : `Upload${items.length > 1 ? ` (${items.length})` : ""}`}
@@ -949,7 +1052,6 @@ function formatFailureReason(reason: string): { title: string; details: string[]
 function FailureDetailDialog({
   open,
   versionId,
-  status,
   reason,
   onClose,
 }: {
@@ -961,12 +1063,6 @@ function FailureDetailDialog({
 }) {
   const { title, details } = formatFailureReason(reason || "No failure details were recorded for this version.");
   const isInfected = /malware|antivirus/i.test(title);
-  const badgeClass =
-    status === "available"
-      ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300"
-      : status === "uploaded" || status === "security_pending"
-        ? "bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300"
-        : "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300";
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -1069,7 +1165,7 @@ function DocumentsPanel({
   const [docs, setDocs] = useState<DocRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmDocId, setConfirmDocId] = useState<string | null>(null);
@@ -1079,53 +1175,55 @@ function DocumentsPanel({
   const [detailVersion, setDetailVersion] = useState<DocVersion | null>(null);
   const PAGE_SIZE = 8;
 
-  const load = useCallback(async (p: number) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<PagedDocs>(`/document/list?workspaceId=${workspaceId}&page=${p}&pageSize=${PAGE_SIZE}`);
-      setDocs(res.documents);
-      setTotal(res.total);
-      onCountChange(res.total);
-      // Clamp: if the dataset shrank (deletes by us or others) and the
-      // requested page no longer exists, fall back to the last valid page.
-      const maxPage = Math.max(1, Math.ceil(res.total / PAGE_SIZE));
-      if (res.documents.length === 0 && res.total > 0 && p > maxPage) {
-        setLoading(false);
-        return load(maxPage);
-      }
-      setPage(res.page);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load documents");
-    } finally {
-      setLoading(false);
-    }
-  }, [workspaceId, onCountChange]);
+  const load = useCallback(
+    (p: number) =>
+      apiFetch<PagedDocs>(`/document/list?workspaceId=${encodeURIComponent(workspaceId)}&page=${p}&pageSize=${PAGE_SIZE}`)
+        .then((res) => {
+          // Clamp: if the dataset shrank (deletes by us or others) and the
+          // requested page no longer exists, fall back to the last valid page.
+          const maxPage = Math.max(1, Math.ceil(res.total / PAGE_SIZE));
+          if (res.documents.length === 0 && res.total > 0 && p > maxPage) {
+            return apiFetch<PagedDocs>(`/document/list?workspaceId=${encodeURIComponent(workspaceId)}&page=${maxPage}&pageSize=${PAGE_SIZE}`);
+          }
+          return res;
+        })
+        .then((res) => {
+          setDocs(res.documents);
+          setTotal(res.total);
+          onCountChange(res.total);
+          setPage(res.page);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load documents");
+        })
+        .finally(() => setLoading(false)),
+    [workspaceId, onCountChange]
+  );
 
+  // Single load path: opening resets to page 1 (the panel remounts via
+  // key at the call site, so state starts fresh); pagination buttons call
+  // load() directly, so no second effect can race this one.
   useEffect(() => {
-    if (open) {
-      setPage(1);
-      setExpandedId(null);
-      setConfirmDocId(null);
-      setConfirmVersionId(null);
-      load(1);
-    }
+    if (open) load(1);
   }, [open, load]);
 
-  useEffect(() => {
-    if (open) load(page);
-  }, [page, open, load]);
-
-  if (!open || typeof document === "undefined") return null;
+  if (!open) return null;
 
   const deleteDocument = async (documentId: string) => {
     setDeleting(true);
     try {
-      await apiFetch(`/document/${documentId}`, { method: "DELETE" });
+      await apiFetch(`/document/${encodeURIComponent(documentId)}`, { method: "DELETE" });
       setConfirmDocId(null);
       const remainingOnPage = docs.length - 1;
-      if (remainingOnPage === 0 && page > 1) setPage(page - 1);
-      else await load(page);
+      if (remainingOnPage === 0 && page > 1) {
+        setLoading(true);
+        setPage(page - 1);
+        await load(page - 1);
+      } else {
+        setLoading(true);
+        await load(page);
+      }
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete document");
@@ -1137,7 +1235,7 @@ function DocumentsPanel({
   const deleteVersion = async (documentId: string, versionId: string) => {
     setDeleting(true);
     try {
-      await apiFetch(`/document/${documentId}/versions/${versionId}`, { method: "DELETE" });
+      await apiFetch(`/document/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`, { method: "DELETE" });
       setConfirmVersionId(null);
       await load(page);
       onChanged();
@@ -1152,7 +1250,7 @@ function DocumentsPanel({
     setDownloadingVersionId(versionId);
     try {
       const res = await apiFetch<{ url: string; filename: string }>(
-        `/document/${documentId}/versions/${versionId}/download`
+        `/document/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/download`
       );
       const anchor = window.document.createElement("a");
       anchor.href = res.url;
@@ -1169,23 +1267,17 @@ function DocumentsPanel({
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-3xl rounded-2xl border border-zinc-200/80 bg-white shadow-xl animate-in slide-up-fade duration-300 ease-out-soft dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
-        <div className="flex items-center justify-between border-b border-zinc-200/70 px-5 py-4 dark:border-zinc-800/70 dark:border-zinc-700">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">Workspace documents</h2>
-            <p className="text-xs text-zinc-500">
-              {total} {total === 1 ? "document" : "documents"} · click a row to see its version trail
-            </p>
-          </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
-            <X className="size-4" />
-          </Button>
-        </div>
-
-        <div className="max-h-[70vh] overflow-y-auto p-4">
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()} contentClassName="max-w-3xl">
+      <DialogHeader>
+        <DialogTitle>Workspace documents</DialogTitle>
+        <DialogDescription>
+          {total} {total === 1 ? "document" : "documents"} · click a row to see its version trail
+        </DialogDescription>
+      </DialogHeader>
+      <DialogClose onClose={onClose} />
+      <div className="-mx-6 -mb-6 flex max-h-[70vh] flex-col">
+        <div className="overflow-y-auto px-6 pb-4">
           {loading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="size-6 animate-spin text-zinc-400" />
@@ -1199,12 +1291,12 @@ function DocumentsPanel({
               <p className="text-sm text-zinc-500">Use the Upload button to add the first one.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto"><table className="w-full text-sm">
+            <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
               <thead>
-                <tr className="border-b border-zinc-200/70 text-left text-xs uppercase tracking-wider text-zinc-400 dark:border-zinc-800/70 dark:border-zinc-700">
-                  <th className="px-3 py-2.5 font-medium">Document</th>
-                  <th className="px-3 py-2.5 font-medium">Versions</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+                <tr className="border-b border-zinc-200/70 text-left text-xs uppercase tracking-wider text-zinc-400 dark:border-zinc-800/70">
+                  <th scope="col" className="px-3 py-2.5 font-medium">Document</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Versions</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1246,17 +1338,37 @@ function DocumentsPanel({
         )}
 
         {total > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-zinc-200/70 px-5 py-3 dark:border-zinc-800/70 dark:border-zinc-700">
+          <div className="flex items-center justify-between border-t border-zinc-200/70 px-5 py-3 dark:border-zinc-800/70">
             <p className="text-sm text-zinc-500">{total} total</p>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onClick={() => {
+                  setLoading(true);
+                  setPage(page - 1);
+                  void load(page - 1);
+                }}
+                className="disabled:cursor-not-allowed"
+              >
                 <ChevronLeft className="size-4" />
                 Prev
               </Button>
               <span className="px-2 text-sm tabular-nums text-zinc-600 dark:text-zinc-400">
                 {page} of {totalPages}
               </span>
-              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages || loading}
+                onClick={() => {
+                  setLoading(true);
+                  setPage(page + 1);
+                  void load(page + 1);
+                }}
+                className="disabled:cursor-not-allowed"
+              >
                 Next
                 <ChevronRight className="size-4" />
               </Button>
@@ -1264,8 +1376,7 @@ function DocumentsPanel({
           </div>
         )}
       </div>
-    </div>,
-    document.body
+    </Dialog>
   );
 }
 
@@ -1316,12 +1427,23 @@ function DocumentRow({
   return (
     <>
       <tr
-        className={`border-b border-zinc-100 cursor-pointer transition-colors hover:bg-zinc-50/70 dark:border-zinc-800/50 dark:hover:bg-zinc-800/30 ${expanded ? "bg-zinc-50/70/30 dark:bg-zinc-800/50" : ""}`}
+        className={`border-b border-zinc-100 cursor-pointer transition-colors hover:bg-zinc-50/70 dark:border-zinc-800/50 dark:hover:bg-zinc-800/30 ${expanded ? "bg-zinc-50/70 dark:bg-zinc-800/50" : ""}`}
         onClick={onToggle}
       >
         <td className="px-3 py-3">
           <div className="flex items-center gap-2.5">
-            <ChevronDown className={`size-4 text-zinc-400 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle();
+              }}
+              aria-expanded={expanded}
+              aria-label={`${expanded ? "Collapse" : "Expand"} ${doc.name} versions`}
+              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 dark:focus-visible:ring-zinc-300/30"
+            >
+              <ChevronDown className={`size-4 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+            </button>
             <FileText className="size-4 shrink-0 text-zinc-400" />
             <div className="min-w-0">
               <p className="truncate font-medium">{doc.name}</p>
@@ -1341,7 +1463,7 @@ function DocumentRow({
             <span className="inline-flex items-center gap-1.5">
               <Button variant="destructive" size="sm" onClick={onDeleteDoc} disabled={deleting}>
                 {deleting ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-                Delete trail
+                Delete document
               </Button>
               <Button variant="ghost" size="sm" onClick={onCancelDocDelete}>Cancel</Button>
             </span>
@@ -1361,7 +1483,7 @@ function DocumentRow({
       {expanded && (
         <tr className="border-b border-zinc-100 dark:border-zinc-800/50">
           <td colSpan={3} className="px-3 pb-4 pt-1">
-            <div className="ml-6 max-h-56 overflow-y-auto rounded-xl border border-zinc-200/70 bg-zinc-50/60 p-3 dark:border-zinc-800/30 dark:bg-zinc-800/50 dark:border-zinc-700">
+            <div className="ml-6 max-h-56 overflow-y-auto rounded-xl border border-zinc-200/70 bg-zinc-50/60 p-3 dark:border-zinc-800/30 dark:bg-zinc-800/50">
               <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                 Version trail · newest first
               </p>

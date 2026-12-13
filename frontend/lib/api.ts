@@ -1,8 +1,9 @@
 import { getUser, setUser } from "./auth";
+import { API_BASE } from "./config";
 import { notifyRateLimit, parseRetryAfter, RateLimitError } from "./rate-limit";
 
 /** Dispatched when the backend refuses a call because the user's monthly AI
- * credits are exhausted (402). The credits banner listens for this. */
+ *  credits are exhausted (402). The credits banner listens for this. */
 export const CREDITS_EXHAUSTED_EVENT = "docusama:credits-exhausted";
 
 function notifyCreditsExhausted() {
@@ -11,36 +12,69 @@ function notifyCreditsExhausted() {
   }
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 let refreshPromise: Promise<boolean> | null = null;
 
-async function tryRefreshToken(): Promise<boolean> {
+/** AbortSignal that fires after `ms` or when the caller's signal aborts.
+ *  `cleanup` must be called once the request settles. */
+export function timeoutSignal(ms: number, caller?: AbortSignal | null) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  const onAbort = () => controller.abort();
+  if (caller) {
+    if (caller.aborted) controller.abort();
+    else caller.addEventListener("abort", onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      caller?.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
+export async function tryRefreshToken(): Promise<boolean> {
   const current = getUser();
   if (!current?.refreshToken) return false;
 
   if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE}/user/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken: current.refreshToken }),
-    })
-      .then(async (res) => {
+    refreshPromise = (async () => {
+      const { signal, cleanup } = timeoutSignal(10_000);
+      try {
+        const res = await fetch(`${API_BASE}/user/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken: current.refreshToken }),
+          signal,
+        });
         if (!res.ok) return false;
         const data = await res.json();
+        // Re-read the store: if the user logged out (or a different
+        // account logged in) while this refresh was in flight, applying
+        // the stale snapshot would resurrect the old session.
+        const latest = getUser();
+        if (
+          !latest ||
+          latest.userId !== current.userId ||
+          latest.refreshToken !== current.refreshToken
+        ) {
+          return false;
+        }
         setUser({
-          ...current,
+          ...latest,
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
           passwordChangeRequired:
-            data.passwordChangeRequired ?? current.passwordChangeRequired,
+            data.passwordChangeRequired ?? latest.passwordChangeRequired,
         });
         return true;
-      })
-      .catch(() => false)
-      .finally(() => {
+      } catch {
+        return false;
+      } finally {
+        cleanup();
         refreshPromise = null;
-      });
+      }
+    })();
   }
   return refreshPromise;
 }
@@ -48,14 +82,19 @@ async function tryRefreshToken(): Promise<boolean> {
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const execute = async (): Promise<Response> => {
     const current = getUser();
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...(init?.headers as Record<string, string> | undefined),
-    };
-    if (current?.accessToken) {
-      headers.Authorization = `Bearer ${current.accessToken}`;
+    const headers = new Headers(init?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
     }
-    return fetch(`${API_BASE}${path}`, { ...init, headers });
+    if (current?.accessToken) {
+      headers.set("Authorization", `Bearer ${current.accessToken}`);
+    }
+    const { signal, cleanup } = timeoutSignal(30_000, init?.signal);
+    try {
+      return await fetch(`${API_BASE}${path}`, { ...init, headers, signal });
+    } finally {
+      cleanup();
+    }
   };
 
   let res = await execute();
@@ -91,6 +130,19 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   if (!res.ok) {
     if (res.status === 401) {
       setUser(null);
+      // Send the browser to login (once, centrally) with a return URL,
+      // instead of leaving each page to improvise an expired state.
+      if (
+        typeof window !== "undefined" &&
+        !window.location.pathname.startsWith("/login") &&
+        !window.location.pathname.startsWith("/change-password")
+      ) {
+        const next = encodeURIComponent(
+          window.location.pathname + window.location.search
+        );
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.href = `/login?next=${next}`;
+      }
     }
     if (res.status === 402) {
       let detail = "Monthly AI credits exhausted";
@@ -120,6 +172,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       // non-JSON error body
     }
     throw new Error(detail);
+  }
+  if (res.status === 204 || res.headers.get("content-length") === "0") {
+    return undefined as T;
   }
   return res.json() as Promise<T>;
 }

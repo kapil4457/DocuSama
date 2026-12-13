@@ -24,27 +24,31 @@ export function ReviewActionsPanel({ documentId }: { documentId: string }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const res = await apiFetch<{ actions: ReviewAction[] }>(
-        `/document/${documentId}/review-actions`
-      );
-      setActions(res.actions);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load review actions");
-      setActions([]);
-    }
-  }, [documentId]);
+  const load = useCallback(
+    () =>
+      apiFetch<{ actions: ReviewAction[] }>(
+        `/document/${encodeURIComponent(documentId)}/review-actions`
+      )
+        .then((res) => {
+          setActions(res.actions);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load review actions");
+          setActions([]);
+        }),
+    [documentId]
+  );
 
   useEffect(() => {
     load();
   }, [load]);
 
   const update = useCallback(async (actionId: string, status: "resolved" | "dismissed") => {
-    setBusyId(actionId);
+    setBusyId(`${actionId}:${status}`);
     setError(null);
     try {
-      await apiFetch(`/document/${documentId}/review-actions/${actionId}`, {
+      await apiFetch(`/document/${encodeURIComponent(documentId)}/review-actions/${encodeURIComponent(actionId)}`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
@@ -57,15 +61,20 @@ export function ReviewActionsPanel({ documentId }: { documentId: string }) {
   }, [documentId, load]);
 
   return (
-    <div className="rounded-xl border border-zinc-200/70 bg-zinc-50/60 p-3 dark:border-zinc-800/30 dark:bg-zinc-800/50 dark:border-zinc-700">
+    <div className="rounded-xl border border-zinc-200/70 bg-zinc-50/60 p-3 dark:border-zinc-800/30 dark:bg-zinc-800/50">
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
         <ShieldAlert className="size-3.5" />
         Ingestion review actions
       </p>
       {error && (
-        <p className="mb-2 rounded-md bg-red-50 px-2 py-1 text-[11px] text-red-700 dark:bg-red-950/40 dark:text-red-300">
-          {error}
-        </p>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-2 py-1 dark:bg-red-950/40">
+          <p role="alert" className="text-[11px] text-red-700 dark:text-red-300">
+            {error}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void load()} className="h-6 cursor-pointer px-2 text-[11px]">
+            Retry
+          </Button>
+        </div>
       )}
       {actions === null ? (
         <div className="flex items-center gap-2 py-1 text-sm text-zinc-400">
@@ -95,7 +104,7 @@ export function ReviewActionsPanel({ documentId }: { documentId: string }) {
                   </Badge>
                 </p>
                 {a.reason && (
-                  <p className="mt-0.5 truncate text-[11px] text-zinc-500" title={a.reason}>
+                  <p className="mt-0.5 break-words text-[11px] text-zinc-500">
                     {a.reason}
                   </p>
                 )}
@@ -105,19 +114,22 @@ export function ReviewActionsPanel({ documentId }: { documentId: string }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="cursor-pointer"
-                    disabled={busyId === a.id}
+                    className="cursor-pointer disabled:cursor-not-allowed"
+                    disabled={busyId !== null}
+                    aria-label={`Dismiss ${a.action_type} review action`}
                     onClick={() => update(a.id, "dismissed")}
                   >
+                    {busyId === `${a.id}:dismissed` && <Loader2 className="size-3.5 animate-spin" />}
                     Dismiss
                   </Button>
                   <Button
                     size="sm"
-                    className="cursor-pointer"
-                    disabled={busyId === a.id}
+                    className="cursor-pointer disabled:cursor-not-allowed"
+                    disabled={busyId !== null}
+                    aria-label={`Resolve ${a.action_type} review action`}
                     onClick={() => update(a.id, "resolved")}
                   >
-                    {busyId === a.id && <Loader2 className="size-3.5 animate-spin" />}
+                    {busyId === `${a.id}:resolved` && <Loader2 className="size-3.5 animate-spin" />}
                     Resolve
                   </Button>
                 </div>

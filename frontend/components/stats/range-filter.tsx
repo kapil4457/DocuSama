@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -77,6 +77,33 @@ export function RangeFilter({
   const [customFrom, setCustomFrom] = useState(value.from.slice(0, 10));
   const [customTo, setCustomTo] = useState(value.to.slice(0, 10));
 
+  const rangeLabel = formatRangeLabel(value);
+  const presetLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        PRESETS.map((p) => [p.key, formatRangeLabel(presetRange(p.key))])
+      ) as Record<Preset, string>,
+    []
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const toggleOpen = () => {
+    if (!open) {
+      // Resync custom fields with the current value each time it opens.
+      setCustomFrom(value.from.slice(0, 10));
+      setCustomTo(value.to.slice(0, 10));
+    }
+    setOpen((v) => !v);
+  };
+
   const applyPreset = (preset: Preset, label: string) => {
     onChange(presetRange(preset), label);
     setOpen(false);
@@ -94,9 +121,14 @@ export function RangeFilter({
     setOpen(false);
   };
 
+  const customInvalid =
+    !customFrom ||
+    !customTo ||
+    Number.isNaN(new Date(`${customFrom}T00:00:00.000Z`).getTime()) ||
+    Number.isNaN(new Date(`${customTo}T23:59:59.999Z`).getTime()) ||
+    new Date(`${customFrom}T00:00:00.000Z`) >= new Date(`${customTo}T23:59:59.999Z`);
   const customTooLong =
-    customFrom !== "" &&
-    customTo !== "" &&
+    !customInvalid &&
     (new Date(`${customTo}T23:59:59.999Z`).getTime() -
       new Date(`${customFrom}T00:00:00.000Z`).getTime() >
       366 * 86_400_000);
@@ -108,36 +140,42 @@ export function RangeFilter({
         size="sm"
         className="cursor-pointer gap-2"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="dialog"
+        aria-label={`Date range: ${rangeLabel}`}
+        onClick={toggleOpen}
       >
         <CalendarDays className="size-4 text-zinc-400" />
-        <span className="hidden sm:inline">{formatRangeLabel(value)}</span>
+        <span className="hidden sm:inline">{rangeLabel}</span>
         <ChevronDown className={`size-3.5 text-zinc-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
+            role="dialog"
+            aria-label="Date range"
             className={`absolute top-full z-50 mt-2 w-64 rounded-xl border border-zinc-200/80 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-800 ${
               align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left"
             } animate-in drop-in duration-200 ease-out-soft`}
           >
             <div className="space-y-0.5">
               {PRESETS.map((p) => {
-                const active = formatRangeLabel(presetRange(p.key)) === formatRangeLabel(value);
+                const active = presetLabels[p.key] === rangeLabel;
                 return (
                   <button
                     key={p.key}
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => applyPreset(p.key, p.label)}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30 ${
                       active
                         ? "bg-zinc-950 text-zinc-50 dark:bg-zinc-100 dark:text-zinc-950"
                         : "text-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 dark:text-zinc-300"
                     }`}
                   >
                     {p.label}
-                    <span className={`text-xs ${active ? "text-zinc-400" : "text-zinc-400"}`}>
-                      {formatRangeLabel(presetRange(p.key))}
+                    <span className="text-xs text-zinc-400">
+                      {presetLabels[p.key]}
                     </span>
                   </button>
                 );
@@ -148,19 +186,21 @@ export function RangeFilter({
               <div className="flex items-center gap-1.5 px-1">
                 <input
                   type="date"
+                  aria-label="Custom range start"
                   value={customFrom}
                   max={customTo}
                   onChange={(e) => setCustomFrom(e.target.value)}
-                  className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-1.5 py-1.5 text-xs outline-none focus:border-zinc-400 dark:border-zinc-700 dark:[color-scheme:dark]"
+                  className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-1.5 py-1.5 text-xs outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-950/20 dark:border-zinc-700 dark:focus:border-zinc-500 dark:focus:ring-zinc-300/20 dark:[color-scheme:dark]"
                 />
                 <span className="shrink-0 text-xs text-zinc-400">–</span>
                 <input
                   type="date"
+                  aria-label="Custom range end"
                   value={customTo}
                   min={customFrom}
                   max={new Date().toISOString().slice(0, 10)}
                   onChange={(e) => setCustomTo(e.target.value)}
-                  className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-1.5 py-1.5 text-xs outline-none focus:border-zinc-400 dark:border-zinc-700 dark:[color-scheme:dark]"
+                  className="min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-1.5 py-1.5 text-xs outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-950/20 dark:border-zinc-700 dark:focus:border-zinc-500 dark:focus:ring-zinc-300/20 dark:[color-scheme:dark]"
                 />
               </div>
               {customTooLong && (
@@ -168,8 +208,13 @@ export function RangeFilter({
                   Ranges are limited to 366 days.
                 </p>
               )}
+              {customInvalid && customFrom !== "" && customTo !== "" && (
+                <p className="mt-1.5 px-1 text-[11px] text-amber-600 dark:text-amber-400">
+                  Start date must be before end date.
+                </p>
+              )}
               <div className="mt-2 px-1 pb-1">
-                <Button size="sm" className="w-full cursor-pointer" disabled={customTooLong} onClick={applyCustom}>
+                <Button size="sm" className="w-full cursor-pointer disabled:cursor-not-allowed" disabled={customTooLong || customInvalid} onClick={applyCustom}>
                   Apply range
                 </Button>
               </div>

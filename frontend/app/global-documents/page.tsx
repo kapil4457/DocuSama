@@ -1,26 +1,20 @@
 "use client";
 
-import React, { use, Suspense, useState, useCallback, useRef, useEffect } from "react";
-import { createPortal } from "react-dom";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   ArrowLeft,
   Loader2,
   FileText,
-  MoreVertical,
   Upload,
-  X,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Check,
   Download,
   Trash2,
-  Pencil,
   ShieldAlert,
   Info,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -32,13 +26,11 @@ import {
   DialogDescription,
   DialogClose,
 } from "@/components/ui/dialog";
-import { useAuth, canUploadDocuments } from "@/lib/auth";
-import { uploadDocument, createUploadKeyTracker, mediaTypeFor } from "@/lib/upload";
+import { useAuthState } from "@/lib/auth";
+import { createUploadKeyTracker, mediaTypeFor, ACCEPTED_EXTENSIONS } from "@/lib/upload-utils";
 import { apiFetch } from "@/lib/api";
 import { useToastHelpers } from "@/components/ui/toast";
 import { ReviewActionsPanel } from "@/components/documents/review-actions-panel";
-
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 
 interface DocVersion {
   versionId: string;
@@ -248,7 +240,7 @@ function DeleteDialog({
     setDeleting(true);
     setError(null);
     try {
-      await apiFetch(`/document/${documentId}`, { method: "DELETE" });
+      await apiFetch(`/document/${encodeURIComponent(documentId)}`, { method: "DELETE" });
       onDeleted();
       onClose(); // Ensure dialog closes on success
     } catch (err) {
@@ -267,7 +259,7 @@ function DeleteDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogHeader>
         <DialogTitle>Delete document</DialogTitle>
-        <DialogDescription>Delete "{name}" permanently? All versions will be removed from storage.</DialogDescription>
+        <DialogDescription>Delete &quot;{name}&quot; permanently? All versions will be removed from storage.</DialogDescription>
       </DialogHeader>
       <DialogClose onClose={onClose} />
       <div className="space-y-4">
@@ -306,7 +298,7 @@ function DeleteVersionDialog({
     setDeleting(true);
     setError(null);
     try {
-      await apiFetch(`/document/${documentId}/versions/${versionId}`, { method: "DELETE" });
+      await apiFetch(`/document/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`, { method: "DELETE" });
       onDeleted();
       onClose(); // Ensure dialog closes on success
     } catch (err) {
@@ -325,7 +317,7 @@ function DeleteVersionDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogHeader>
         <DialogTitle>Delete version</DialogTitle>
-        <DialogDescription>Delete this version of "{docName}"? This cannot be undone.</DialogDescription>
+        <DialogDescription>Delete this version of &quot;{docName}&quot;? This cannot be undone.</DialogDescription>
       </DialogHeader>
       <DialogClose onClose={onClose} />
       <div className="space-y-4">
@@ -342,19 +334,19 @@ function DeleteVersionDialog({
   );
 }
 
-function DownloadButton({ documentId, versionId, fileName, disabled }: {
+function DownloadButton({ documentId, versionId, disabled }: {
   documentId: string;
   versionId: string;
-  fileName: string;
   disabled?: boolean;
 }) {
   const [downloading, setDownloading] = useState(false);
+  const { error: toastError } = useToastHelpers();
 
   const handleDownload = async () => {
     setDownloading(true);
     try {
       const res = await apiFetch<{ url: string; filename: string }>(
-        `/document/${documentId}/versions/${versionId}/download`
+        `/document/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/download`
       );
       const a = document.createElement("a");
       a.href = res.url;
@@ -363,8 +355,10 @@ function DownloadButton({ documentId, versionId, fileName, disabled }: {
       a.click();
       document.body.removeChild(a);
     } catch (err) {
-      console.error(err);
-      alert("Download failed");
+      toastError(
+        "Download failed",
+        err instanceof Error ? err.message : "Please try again."
+      );
     } finally {
       setDownloading(false);
     }
@@ -400,11 +394,9 @@ function GlobalUploadDialog({
   const keyTracker = useRef(createUploadKeyTracker());
   const { success, error: toastError } = useToastHelpers();
 
+  // Keyed by open state at the call site: remounts fresh each open.
   useEffect(() => {
     if (!open) return;
-    setItems([]);
-    setError(null);
-    keyTracker.current.reset();
     apiFetch<{ documents: { documentId: string; name: string; mediaTypes: string[] }[] }>(
       `/document/global?page=1&pageSize=100`
     )
@@ -440,6 +432,29 @@ function GlobalUploadDialog({
       toastError("Upload failed", msg);
       return;
     }
+    const unnamed = items.filter((it) => !it.name.trim());
+    if (unnamed.length > 0) {
+      const msg = "Give every file a display name before uploading.";
+      setError(msg);
+      toastError("Upload failed", msg);
+      return;
+    }
+    const emptyFiles = items.filter((it) => it.file.size === 0);
+    if (emptyFiles.length > 0) {
+      const msg = `These files are empty: ${emptyFiles.map((it) => it.file.name).join(", ")}`;
+      setError(msg);
+      toastError("Upload failed", msg);
+      return;
+    }
+    const badType = items.filter(
+      (it) => !ACCEPTED_EXTENSIONS.includes((it.file.name.split(".").pop() ?? "").toLowerCase())
+    );
+    if (badType.length > 0) {
+      const msg = `Unsupported file type: ${badType.map((it) => it.file.name).join(", ")}. Accepted: ${ACCEPTED_EXTENSIONS.join(", ").toUpperCase()}.`;
+      setError(msg);
+      toastError("Upload failed", msg);
+      return;
+    }
     // Final target-conflict check (belt and braces — the UI prevents it).
     const targets = new Map<string, string>();
     for (const it of items) {
@@ -457,6 +472,8 @@ function GlobalUploadDialog({
     setError(null);
     const failed: string[] = [];
     let uploadedCount = 0;
+    // Load the hashing/upload implementation only when actually uploading.
+    const { uploadDocument } = await import("@/lib/upload");
     for (const it of items) {
       try {
         await uploadDocument(
@@ -472,47 +489,49 @@ function GlobalUploadDialog({
         );
         uploadedCount += 1;
       } catch (err) {
-        failed.push(it.file.name);
+        failed.push(
+          `${it.file.name}: ${err instanceof Error ? err.message : "upload failed"}`
+        );
       }
     }
-    onUploaded();
-    onClose();
-    setItems([]);
-    keyTracker.current.reset();
+    setUploading(false);
     if (failed.length === 0) {
+      onUploaded();
+      onClose();
+      setItems([]);
+      keyTracker.current.reset();
       success(
         uploadedCount === 1 ? "Upload complete" : `${uploadedCount} files uploaded`,
         "Documents uploaded successfully",
       );
     } else {
-      if (uploadedCount > 0) {
-        success("Partially uploaded", `${uploadedCount} of ${items.length} files uploaded`);
-      }
+      // Keep the dialog (and the selected files) open so failures can be
+      // corrected and retried; succeeded files replay idempotently.
+      if (uploadedCount > 0) onUploaded();
       toastError(
         failed.length === 1 ? "Upload failed" : `${failed.length} uploads failed`,
         `Failed: ${failed.join(", ")}`,
       );
     }
-    setUploading(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !uploading && onClose()}>
       <DialogHeader>
         <DialogTitle>Upload global document</DialogTitle>
         <DialogDescription>
           Available across every workspace in your organization. Workspace-specific files are uploaded from within a workspace.
         </DialogDescription>
       </DialogHeader>
-      <DialogClose onClose={onClose} />
+      <DialogClose onClose={() => { if (!uploading) onClose(); }} />
       <div className="space-y-4">
         <label
           className={`
-            flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors
+            flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-zinc-950/30 focus-within:border-zinc-400 dark:focus-within:ring-zinc-300/30 dark:focus-within:border-zinc-500
             ${
               items.length > 0
-                ? "border-zinc-950/20 bg-zinc-50 dark:border-zinc-100/20/40 dark:bg-zinc-800/50"
-                : "border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:border-zinc-600/40/50 dark:hover:bg-zinc-800/50"
+                ? "border-zinc-950/20 bg-zinc-50 dark:border-zinc-100/20 dark:bg-zinc-800/50"
+                : "border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:border-zinc-600/40 dark:hover:bg-zinc-800/50"
             }
           `}
         >
@@ -558,7 +577,7 @@ function GlobalUploadDialog({
           return (
             <div
               key={index}
-              className="space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50 dark:border-zinc-700"
+              className="space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-950 dark:text-zinc-50">
@@ -586,7 +605,7 @@ function GlobalUploadDialog({
                   id={`global-doc-version-${index}`}
                   value={item.versionOf}
                   onChange={(e) => setVersionTarget(index, e.target.value)}
-                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer dark:border-zinc-700"
+                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer"
                 >
                   <option value="new">New document</option>
                   {existingDocs
@@ -616,7 +635,7 @@ function GlobalUploadDialog({
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
         )}
         <div className="flex justify-end gap-2 pt-1">
-          <Button variant="outline" onClick={onClose} className="cursor-pointer">
+          <Button variant="outline" disabled={uploading} onClick={onClose} className="cursor-pointer disabled:cursor-not-allowed">
             Cancel
           </Button>
           <Button onClick={startUpload} disabled={items.length === 0 || uploading} className="cursor-pointer disabled:cursor-not-allowed">
@@ -633,77 +652,55 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
   const [docs, setDocs] = useState<DocRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmDocId, setConfirmDocId] = useState<string | null>(null);
   // Version deletes track their parent document too - confirmVersionId alone
   // is not enough to build the DELETE URL.
   const [confirmVersion, setConfirmVersion] = useState<{ documentId: string; versionId: string } | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [detailVersion, setDetailVersion] = useState<{ v: DocVersion; docName: string } | null>(null);
 
-  const load = useCallback(async (p: number) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<GlobalDocumentsResponse>(
-        `/document/global?page=${p}&pageSize=${PAGE_SIZE}`
-      );
-      setDocs(res.documents);
-      setTotal(res.total);
-      // Clamp: if the dataset shrank (deletes by us or others) and the
-      // requested page no longer exists, fall back to the last valid page.
-      const maxPage = Math.max(1, Math.ceil(res.total / PAGE_SIZE));
-      if (res.documents.length === 0 && res.total > 0 && p > maxPage) {
-        setLoading(false);
-        return load(maxPage);
-      }
-      setPage(res.page);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load documents");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    (p: number) =>
+      apiFetch<GlobalDocumentsResponse>(`/document/global?page=${p}&pageSize=${PAGE_SIZE}`)
+        .then((res) => {
+          // Clamp: if the dataset shrank (deletes by us or others) and the
+          // requested page no longer exists, fall back to the last valid page.
+          const maxPage = Math.max(1, Math.ceil(res.total / PAGE_SIZE));
+          if (res.documents.length === 0 && res.total > 0 && p > maxPage) {
+            return apiFetch<GlobalDocumentsResponse>(
+              `/document/global?page=${maxPage}&pageSize=${PAGE_SIZE}`
+            );
+          }
+          return res;
+        })
+        .then((res) => {
+          setDocs(res.documents);
+          setTotal(res.total);
+          setPage(res.page);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load documents");
+        })
+        .finally(() => setLoading(false)),
+    []
+  );
 
   useEffect(() => {
     load(1);
   }, [load]);
 
-  const onDeleteDoc = useCallback(() => {
-    if (!confirmDocId) return;
-    setDeleting(true);
-    apiFetch(`/document/${confirmDocId}`, { method: "DELETE" })
-      .then(() => {
-        setConfirmDocId(null);
-        load(page);
-      })
-      .catch((err) => alert(err instanceof Error ? err.message : "Delete failed"))
-      .finally(() => setDeleting(false));
-  }, [confirmDocId, page, load]);
-
-  const onDeleteVersion = useCallback(() => {
-    if (!confirmVersion) return;
-    setDeleting(true);
-    apiFetch(`/document/${confirmVersion.documentId}/versions/${confirmVersion.versionId}`, { method: "DELETE" })
-      .then(() => {
-        setConfirmDocId(null);
-        setConfirmVersion(null);
-        load(page);
-      })
-      .catch((err) => alert(err instanceof Error ? err.message : "Delete failed"))
-      .finally(() => setDeleting(false));
-  }, [confirmVersion, page, load]);
-
   const handleUploaded = useCallback(() => {
-    load(page);
+    setLoading(true);
+    void load(page);
   }, [load, page]);
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Global Documents</h1>
         {isAdmin && (
           <Button onClick={() => setUploadOpen(true)}>
@@ -714,23 +711,35 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
       </div>
 
       {error && (
-        <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
-          {error}
+        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+          <span>{error}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setLoading(true);
+              void load(page);
+            }}
+            disabled={loading}
+            className="cursor-pointer disabled:cursor-not-allowed"
+          >
+            Try again
+          </Button>
         </div>
       )}
 
       <div className="rounded-xl border border-zinc-200/70 bg-white dark:border-zinc-700 overflow-hidden dark:bg-zinc-800">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-          <thead className="bg-zinc-50/50/50 dark:bg-zinc-800/50">
+          <table className="w-full min-w-[560px] text-sm">
+          <thead className="bg-zinc-50/50 dark:bg-zinc-800/50">
             <tr className="border-b border-zinc-200 dark:border-zinc-700">
-              <th className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Document</th>
+              <th scope="col" className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Document</th>
               {isAdmin && (
-                <th className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Versions</th>
+                <th scope="col" className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Versions</th>
               )}
-              <th className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Created</th>
+              <th scope="col" className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Created</th>
               {isAdmin && (
-                <th className="px-4 py-3 text-right font-medium text-zinc-700 dark:text-zinc-300 w-32">Actions</th>
+                <th scope="col" className="px-4 py-3 text-right font-medium text-zinc-700 dark:text-zinc-300 w-32">Actions</th>
               )}
             </tr>
           </thead>
@@ -750,13 +759,13 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
             ) : (
               docs.map((doc) => (
                 <React.Fragment key={doc.documentId}>
-                  <tr className="hover:bg-zinc-50/50/50 transition-colors cursor-pointer/50 dark:hover:bg-zinc-800/50">
+                  <tr className="hover:bg-zinc-50/50 transition-colors dark:hover:bg-zinc-800/50">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-zinc-950/5 text-zinc-600 dark:bg-white/10 dark:text-zinc-400">
                           <FileText className="size-4" />
                         </span>
-                        <div>
+                        <div className="min-w-0">
                           <p className="font-medium text-zinc-950 dark:text-zinc-50 truncate max-w-[300px]">{doc.name}</p>
                           <p className="text-xs text-zinc-500">
                             {doc.versionCount} version{doc.versionCount !== 1 ? "s" : ""} · by {doc.uploadedByName ?? "Unknown"}
@@ -769,6 +778,7 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-expanded={expandedId === doc.documentId}
                           className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
                           onClick={() => {
                             setExpandedId(expandedId === doc.documentId ? null : doc.documentId);
@@ -801,7 +811,7 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                   {isAdmin && expandedId === doc.documentId && (
                     <tr className="border-b border-zinc-100 dark:border-zinc-800/50 animate-in rise-in-sm duration-300 ease-out-soft">
                       <td colSpan={4} className="px-3 pb-4 pt-1">
-                        <div className="ml-6 max-h-56 overflow-y-auto rounded-xl border border-zinc-200/70 bg-zinc-50/60 p-3 dark:border-zinc-800/30 dark:bg-zinc-800/50 dark:border-zinc-700">
+                        <div className="ml-6 max-h-56 overflow-y-auto rounded-xl border border-zinc-200/70 bg-zinc-50/60 p-3 dark:border-zinc-800/30 dark:bg-zinc-800/50">
                           <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
                             Version trail · newest first
                           </p>
@@ -830,8 +840,6 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                                   <DownloadButton
                                     documentId={doc.documentId}
                                     versionId={v.versionId}
-                                    fileName={doc.name}
-                                    disabled={deleting}
                                   />
                                 )}
                                 {hasErrorDetail(v.status) && (
@@ -845,33 +853,15 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                                     <Info className="size-3.5" />
                                   </Button>
                                 )}
-                                {confirmVersion?.versionId === v.versionId ? (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Button
-                                      variant="destructive"
-                                      size="sm"
-                                      onClick={onDeleteVersion}
-                                      disabled={deleting}
-                                    >
-                                      {deleting ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-                                      Sure?
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => setConfirmVersion(null)}>
-                                      Cancel
-                                    </Button>
-                                  </span>
-                                ) : (
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="size-7 text-zinc-400 hover:text-red-600 dark:hover:text-red-400"
-                                    onClick={() => setConfirmVersion({ documentId: doc.documentId, versionId: v.versionId })}
-                                    disabled={deleting}
-                                    aria-label="Delete this version"
-                                  >
-                                    <Trash2 className="size-3.5" />
-                                  </Button>
-                                )}
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-7 cursor-pointer text-zinc-400 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
+                                  onClick={() => setConfirmVersion({ documentId: doc.documentId, versionId: v.versionId })}
+                                  aria-label="Delete this version"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
                               </li>
                             ))}
                           </ol>
@@ -900,7 +890,10 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => load(page - 1)}
+                onClick={() => {
+                  setLoading(true);
+                  void load(page - 1);
+                }}
                 disabled={page === 1 || loading}
               >
                 <ChevronLeft className="size-4" />
@@ -909,7 +902,10 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => load(page + 1)}
+                onClick={() => {
+                  setLoading(true);
+                  void load(page + 1);
+                }}
                 disabled={page * PAGE_SIZE >= total || loading}
               >
                 Next
@@ -941,6 +937,7 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
       )}
       {isAdmin && (
         <GlobalUploadDialog
+          key={uploadOpen ? "upload-open" : "upload-closed"}
           open={uploadOpen}
           onClose={() => setUploadOpen(false)}
           onUploaded={handleUploaded}
@@ -960,15 +957,29 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
 }
 
 export default function GlobalDocumentsPage() {
-  const user = useAuth();
+  const { user, ready } = useAuthState();
   const router = useRouter();
+
+  useEffect(() => {
+    if (ready && !user) {
+      router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    }
+  }, [ready, user, router]);
 
   const allowedRoles = ["org_admin", "org_super_admin", "participant"] as const;
   type AllowedRole = typeof allowedRoles[number];
 
-  if (!user || !allowedRoles.includes(user.role as AllowedRole)) {
+  if (!ready || !user) {
     return (
-      <div className="flex h-[calc(100vh-3.5rem)] items-center justify-center">
+      <main className="flex flex-1 items-center justify-center">
+        <Loader2 className="size-6 animate-spin text-zinc-400" />
+      </main>
+    );
+  }
+
+  if (!allowedRoles.includes(user.role as AllowedRole)) {
+    return (
+      <main className="flex min-h-[calc(100dvh-3.5rem)] items-center justify-center px-4">
         <div className="text-center">
           <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Access denied</h1>
           <p className="mt-2 text-zinc-500">You do not have permission to view global documents.</p>
@@ -977,15 +988,15 @@ export default function GlobalDocumentsPage() {
             Go home
           </Button>
         </div>
-      </div>
+      </main>
     );
   }
 
-  const isAdmin = user.role === "org_admin";
+  const isAdmin = user.role === "org_admin" || user.role === "org_super_admin";
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 animate-in fade-in duration-300">
+    <main className="mx-auto w-full max-w-6xl px-4 py-6">
       <GlobalDocumentsPanel isAdmin={isAdmin} currentUserId={user.userId} />
-    </div>
+    </main>
   );
 }

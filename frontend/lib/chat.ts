@@ -1,5 +1,6 @@
-import { apiFetch } from "./api";
+import { apiFetch, tryRefreshToken } from "./api";
 import { getUser } from "./auth";
+import { API_BASE } from "./config";
 import { notifyRateLimit, parseRetryAfter, RateLimitError } from "./rate-limit";
 
 // ---- types (mirror backend dto/response/chat.py — snake_case on the wire) ----
@@ -88,7 +89,7 @@ export function createConversation(workspaceId: string | null, title: string) {
 }
 
 export function listConversations(workspaceId?: string) {
-  const suffix = workspaceId ? `?workspaceId=${workspaceId}` : "";
+  const suffix = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : "";
   return apiFetch<{ conversations: ConversationDTO[]; message: string }>(
     `/chat/conversations${suffix}`
   );
@@ -99,18 +100,18 @@ export function getMessages(conversationId: string) {
     conversation_id: string;
     messages: ChatMessageDTO[];
     message: string;
-  }>(`/chat/conversations/${conversationId}/messages`);
+  }>(`/chat/conversations/${encodeURIComponent(conversationId)}/messages`);
 }
 
 export function deleteConversation(conversationId: string) {
   return apiFetch<{ conversation_id: string; deleted_messages: number; message: string }>(
-    `/chat/conversations/${conversationId}`,
+    `/chat/conversations/${encodeURIComponent(conversationId)}`,
     { method: "DELETE" },
   );
 }
 
 export function sendMessage(conversationId: string, query: string, documentIds?: string[]) {
-  return apiFetch<SendMessageResponse>(`/chat/conversations/${conversationId}/messages`, {
+  return apiFetch<SendMessageResponse>(`/chat/conversations/${encodeURIComponent(conversationId)}/messages`, {
     method: "POST",
     body: JSON.stringify({ query, documentIds: documentIds?.length ? documentIds : null }),
   });
@@ -131,17 +132,27 @@ export async function streamChatMessage(
   onDraft: (content: string | null) => void,
   signal?: AbortSignal,
 ): Promise<SendMessageResponse> {
-  const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-  const user = getUser();
-  const res = await fetch(`${API_BASE}/chat/conversations/${conversationId}/messages/stream`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(user?.accessToken ? { Authorization: `Bearer ${user.accessToken}` } : {}),
-    },
-    body: JSON.stringify({ query, documentIds: documentIds?.length ? documentIds : null }),
-    signal,
-  });
+  const executeStream = () => {
+    const user = getUser();
+    return fetch(
+      `${API_BASE}/chat/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(user?.accessToken ? { Authorization: `Bearer ${user.accessToken}` } : {}),
+        },
+        body: JSON.stringify({ query, documentIds: documentIds?.length ? documentIds : null }),
+        signal,
+      }
+    );
+  };
+  // Same expiry handling as apiFetch: one silent refresh + retry on 401,
+  // so a stale access token does not lose the user's turn.
+  let res = await executeStream();
+  if (res.status === 401 && (await tryRefreshToken())) {
+    res = await executeStream();
+  }
 
   if (!res.ok || !res.body) {
     if (res.status === 402) {
@@ -219,6 +230,21 @@ export async function streamChatMessage(
     }
   };
 
+  const processFrame = (frame: string) => {
+    let eventType = "";
+    let data = "";
+    for (const line of frame.split("\n")) {
+      if (line.startsWith("event:")) eventType = line.slice(6).trim();
+      else if (line.startsWith("data:")) {
+        // Per SSE spec: strip one leading space; multiple data lines
+        // join with "\n" (JSON.parse tolerates the whitespace).
+        const raw = line.slice(5);
+        data += (data ? "\n" : "") + (raw.startsWith(" ") ? raw.slice(1) : raw);
+      }
+    }
+    if (eventType) handleFrame(eventType, data);
+  };
+
   try {
     while (true) {
       const { value, done: streamDone } = await reader.read();
@@ -228,16 +254,18 @@ export async function streamChatMessage(
       while ((sep = buffer.indexOf("\n\n")) !== -1) {
         const frame = buffer.slice(0, sep);
         buffer = buffer.slice(sep + 2);
-        let eventType = "";
-        let data = "";
-        for (const line of frame.split("\n")) {
-          if (line.startsWith("event:")) eventType = line.slice(6).trim();
-          else if (line.startsWith("data:")) data += line.slice(5).trim();
-        }
-        if (eventType) handleFrame(eventType, data);
+        processFrame(frame);
       }
     }
+    // Flush the decoder and any trailing frame without a final blank line.
+    buffer += decoder.decode();
+    if (buffer.trim()) processFrame(buffer);
   } finally {
+    try {
+      void reader.cancel();
+    } catch {
+      // already closed/aborted
+    }
     reader.releaseLock();
   }
 
@@ -255,7 +283,7 @@ export function listWorkspaceDocuments(workspaceId: string, page = 1, pageSize =
   return apiFetch<{
     documents: (DocumentOption & { mediaTypes: string[] })[];
     total: number;
-  }>(`/document/list?workspaceId=${workspaceId}&includeGlobal=true&page=${page}&pageSize=${pageSize}`);
+  }>(`/document/list?workspaceId=${encodeURIComponent(workspaceId)}&includeGlobal=true&page=${page}&pageSize=${pageSize}`);
 }
 
 export function listGlobalDocuments(page = 1, pageSize = 100) {

@@ -4,14 +4,14 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Users, UserPlus, Coins, Trash2, Loader2, ShieldCheck, KeyRound, ChevronLeft, ChevronRight, Check,
-  ChevronDown, Search, BarChart3,
+  ChevronDown, Search, BarChart3, Copy, Eye, EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
-import { useAuth } from "@/lib/auth";
+import { useAuthState } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
 import {
   Consumption,
@@ -21,6 +21,7 @@ import {
   nowIso,
   startOfCurrentMonth,
 } from "@/lib/consumption";
+import { useToastHelpers } from "@/components/ui/toast";
 import { ConsumptionPanel } from "@/components/stats/consumption-panel";
 import { RangeFilter } from "@/components/stats/range-filter";
 
@@ -41,7 +42,7 @@ interface PagedUsers {
 const PAGE_SIZE = 8;
 
 export default function MyOrganizationPage() {
-  const user = useAuth();
+  const { user, ready } = useAuthState();
   const router = useRouter();
   const [data, setData] = useState<PagedUsers | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,6 +52,14 @@ export default function MyOrganizationPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [resetUser, setResetUser] = useState<OrgUserRow | null>(null);
   const [creds, setCreds] = useState<{ email: string; temporaryPassword: string } | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [pwCopied, setPwCopied] = useState(false);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<OrgUserRow | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const { error: toastError } = useToastHelpers();
 
   // Range starts null: Date.now() during SSR prerender is forbidden by
   // Cache Components, so the preset is resolved on first client render.
@@ -68,9 +77,13 @@ export default function MyOrganizationPage() {
   const isOrgSuperAdmin = user?.role === "org_super_admin";
 
   useEffect(() => {
-    if (user === null) return;
+    if (!ready) return;
+    if (!user) {
+      router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+      return;
+    }
     if (!isOrgSuperAdmin || !orgId) router.replace("/");
-  }, [user, isOrgSuperAdmin, orgId, router]);
+  }, [ready, user, isOrgSuperAdmin, orgId, router]);
 
   const load = useCallback(
     async (p: number, q: string) => {
@@ -80,7 +93,7 @@ export default function MyOrganizationPage() {
       try {
         const qs = new URLSearchParams({ page: String(p), pageSize: String(PAGE_SIZE) });
         if (q.trim()) qs.set("search", q.trim());
-        const res = await apiFetch<PagedUsers>(`/user/organization/${orgId}/users?${qs.toString()}`);
+        const res = await apiFetch<PagedUsers>(`/user/organization/${encodeURIComponent(orgId)}/users?${qs.toString()}`);
         setData(res);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load users");
@@ -100,21 +113,26 @@ export default function MyOrganizationPage() {
   }, [isOrgSuperAdmin, orgId, page, search, load]);
 
   useEffect(() => {
-    if (range === null) setRange({ from: startOfCurrentMonth(), to: nowIso() });
+    if (range === null) {
+      const t = setTimeout(
+        () => setRange({ from: startOfCurrentMonth(), to: nowIso() }),
+        0
+      );
+      return () => clearTimeout(t);
+    }
   }, [range]);
 
-  const loadOrgStats = useCallback(async () => {
-    if (!orgId || !range) return;
-    setStatsLoading(true);
-    setStatsError(null);
-    try {
-      const res = (await fetchOrgConsumption(orgId, range)) as OrgConsumption;
-      setOrgStats(res);
-    } catch (err) {
-      setStatsError(err instanceof Error ? err.message : "Failed to load consumption");
-    } finally {
-      setStatsLoading(false);
-    }
+  const loadOrgStats = useCallback(() => {
+    if (!orgId || !range) return Promise.resolve();
+    return fetchOrgConsumption(orgId, range)
+      .then((res) => {
+        setOrgStats(res as OrgConsumption);
+        setStatsError(null);
+      })
+      .catch((err) => {
+        setStatsError(err instanceof Error ? err.message : "Failed to load consumption");
+      })
+      .finally(() => setStatsLoading(false));
   }, [orgId, range]);
 
   useEffect(() => {
@@ -141,25 +159,39 @@ export default function MyOrganizationPage() {
     }
   };
 
-  // Range changes invalidate cached per-user detail panels.
-  useEffect(() => {
-    setUserDetail({});
-  }, [range]);
-
   const toggleRole = async (u: OrgUserRow) => {
-    if (!orgId) return;
+    if (!orgId || busyUserId) return;
     const nextRole = u.role === "org_admin" ? "participant" : "org_admin";
-    await apiFetch(`/user/organization/${orgId}/users/${u.id}/role`, {
-      method: "PATCH",
-      body: JSON.stringify({ role: nextRole }),
-    });
-    load(page, search);
+    setBusyUserId(u.id);
+    try {
+      await apiFetch(`/user/organization/${encodeURIComponent(orgId)}/users/${encodeURIComponent(u.id)}/role`, {
+        method: "PATCH",
+        body: JSON.stringify({ role: nextRole }),
+      });
+      load(page, search);
+    } catch (err) {
+      toastError(
+        "Failed to update role",
+        err instanceof Error ? err.message : "Please try again."
+      );
+    } finally {
+      setBusyUserId(null);
+    }
   };
 
   const removeUser = async (u: OrgUserRow) => {
-    if (!orgId) return;
-    await apiFetch(`/user/organization/${orgId}/users/${u.id}`, { method: "DELETE" });
-    load(page, search);
+    if (!orgId || removing) return;
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      await apiFetch(`/user/organization/${encodeURIComponent(orgId)}/users/${encodeURIComponent(u.id)}`, { method: "DELETE" });
+      setRemoveTarget(null);
+      load(page, search);
+    } catch (err) {
+      setRemoveError(err instanceof Error ? err.message : "Failed to remove member. Please try again.");
+    } finally {
+      setRemoving(false);
+    }
   };
 
   if (!user || !isOrgSuperAdmin || !orgId) {
@@ -173,7 +205,7 @@ export default function MyOrganizationPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 animate-in fade-in duration-300 px-4 py-10">
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
@@ -215,6 +247,8 @@ export default function MyOrganizationPage() {
               onChange={(r, label) => {
                 setRange(r);
                 setPresetLabel(label);
+                // Range changes invalidate cached per-user detail panels.
+                setUserDetail({});
               }}
             />
           )}
@@ -241,7 +275,7 @@ export default function MyOrganizationPage() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800 dark:border-zinc-700">
+        <div className="overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800">
           {loading && !data ? (
             <div className="flex items-center justify-center py-24">
               <Loader2 className="size-6 animate-spin text-zinc-400" />
@@ -272,8 +306,8 @@ export default function MyOrganizationPage() {
                     <div
                       className={`flex flex-wrap items-center gap-3 px-4 py-3 transition-colors ${
                         isOpen
-                          ? "bg-zinc-50/80/40 dark:bg-zinc-800/50"
-                          : "hover:bg-zinc-50/70/30/50 dark:hover:bg-zinc-800/50"
+                          ? "bg-zinc-50/80 dark:bg-zinc-800/50"
+                          : "hover:bg-zinc-50/70 dark:hover:bg-zinc-800/50"
                       }`}
                     >
                       <button
@@ -298,17 +332,17 @@ export default function MyOrganizationPage() {
                       </Badge>
                       <button
                         onClick={() => toggleUser(u)}
-                        className="cursor-pointer rounded-md p-1.5 text-zinc-400 transition-all duration-200 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300/70"
+                        className="cursor-pointer rounded-md p-1.5 text-zinc-400 motion-safe:transition-all motion-safe:duration-200 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300/70"
                         aria-label={`${isOpen ? "Collapse" : "Expand"} ${u.name}`}
                       >
                         <ChevronDown className={`size-4 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
                       </button>
                       {!isSelf && !isOrgSuperAdminRow && (
                         <>
-                          <Button variant="ghost" size="sm" onClick={() => toggleRole(u)} title="Toggle between participant and org admin" className="cursor-pointer">
-                            {u.role === "org_admin" ? "Demote" : "Promote"}
+                          <Button variant="ghost" size="sm" disabled={busyUserId === u.id} onClick={() => toggleRole(u)} aria-label={`${u.role === "org_admin" ? "Demote" : "Promote"} ${u.name}`} className="cursor-pointer disabled:cursor-not-allowed">
+                            {busyUserId === u.id ? <Loader2 className="size-4 animate-spin" /> : u.role === "org_admin" ? "Demote" : "Promote"}
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setResetUser(u)} title="Reset password" className="cursor-pointer">
+                          <Button variant="ghost" size="sm" onClick={() => { setResetUser(u); setResetError(null); setPwCopied(false); }} aria-label={`Reset password for ${u.name}`} className="cursor-pointer">
                             <KeyRound className="size-4 text-zinc-400" />
                           </Button>
                           <Button
@@ -316,7 +350,7 @@ export default function MyOrganizationPage() {
                             size="icon"
                             className="size-8 text-zinc-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
                             aria-label={`Remove ${u.name}`}
-                            onClick={() => removeUser(u)}
+                            onClick={() => { setRemoveTarget(u); setRemoveError(null); }}
                           >
                             <Trash2 className="size-4" />
                           </Button>
@@ -324,8 +358,8 @@ export default function MyOrganizationPage() {
                       )}
                     </div>
                     {isOpen && (
-                      <div className="animate-in fade-in slide-in-from-top-1 duration-200 ease-out-soft border-t border-zinc-100 bg-zinc-50/50 px-4 py-5 dark:border-zinc-800/70/40 sm:px-6 dark:bg-zinc-800/50">
-                        <p className="mb-3 text-xs font-medium uppercase tracking-wider text-zinc-4000">
+                      <div className="animate-in fade-in slide-in-from-top-1 duration-200 ease-out-soft border-t border-zinc-100 bg-zinc-50/50 px-4 py-5 dark:border-zinc-800/70 sm:px-6 dark:bg-zinc-800/50">
+                        <p className="mb-3 text-xs font-medium uppercase tracking-wider text-zinc-400">
                           {u.name}&apos;s consumption · {presetLabel.toLowerCase()}
                         </p>
                         {detailLoading === u.id && userDetail[u.id] === undefined ? (
@@ -343,7 +377,7 @@ export default function MyOrganizationPage() {
             </ul>
           )}
           {!loading && !error && data && data.total > PAGE_SIZE && (
-            <div className="flex items-center justify-between border-t border-zinc-200/70 px-4 py-3 dark:border-zinc-800/70 dark:border-zinc-700">
+            <div className="flex items-center justify-between border-t border-zinc-200/70 px-4 py-3 dark:border-zinc-800/70">
               <p className="text-sm text-zinc-500">{data.total} members</p>
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)} className="cursor-pointer disabled:cursor-not-allowed">
@@ -364,6 +398,7 @@ export default function MyOrganizationPage() {
       </section>
 
       <AddUserDialog
+        key={addOpen ? "add-user-open" : "add-user-closed"}
         open={addOpen}
         orgId={orgId}
         onClose={() => setAddOpen(false)}
@@ -387,22 +422,28 @@ export default function MyOrganizationPage() {
             <DialogClose onClose={() => { setResetUser(null); setCreds(null); }} />
             {creds ? (
               <div className="space-y-4">
-                <div className="rounded-xl bg-zinc-50 px-4 py-3/50 dark:bg-zinc-800/50">
+                <div className="rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50">
                   <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">Email</p>
                   <p className="mt-0.5 text-sm font-medium">{creds.email}</p>
                 </div>
-                <div className="rounded-xl bg-zinc-50 px-4 py-3/50 dark:bg-zinc-800/50">
+                <div className="rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50">
                   <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">Temporary password</p>
                   <p className="mt-0.5 flex items-center gap-2 font-mono text-sm font-medium">
                     {creds.temporaryPassword}
                     <button
-                      className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                      type="button"
+                      className="cursor-pointer text-zinc-400 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-zinc-200 dark:focus-visible:ring-zinc-300/30"
                       aria-label="Copy password"
                       onClick={async () => {
-                        try { await navigator.clipboard.writeText(creds.temporaryPassword); } catch {}
+                        try {
+                          await navigator.clipboard.writeText(creds.temporaryPassword);
+                          setPwCopied(true);
+                        } catch {
+                          toastError("Could not copy password", "Copy it manually instead.");
+                        }
                       }}
                     >
-                      <Check className="size-4" />
+                      {pwCopied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
                     </button>
                   </p>
                 </div>
@@ -415,25 +456,79 @@ export default function MyOrganizationPage() {
                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                   This replaces the existing password. There is no undo.
                 </p>
+                {resetError && (
+                  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+                    {resetError}
+                  </p>
+                )}
                 <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => setResetUser(null)} className="cursor-pointer">Cancel</Button>
+                  <Button variant="outline" disabled={resetting} onClick={() => setResetUser(null)} className="cursor-pointer disabled:cursor-not-allowed">Cancel</Button>
                   <Button
+                    disabled={resetting}
                     onClick={async () => {
+                      setResetting(true);
+                      setResetError(null);
                       try {
                         const res = await apiFetch<{ email: string; temporaryPassword: string }>(
-                          `/user/organization/${orgId}/users/${resetUser.id}/reset-credentials`,
+                          `/user/organization/${encodeURIComponent(orgId)}/users/${encodeURIComponent(resetUser.id)}/reset-credentials`,
                           { method: "POST" }
                         );
+                        setPwCopied(false);
                         setCreds(res);
-                      } catch {}
+                      } catch (err) {
+                        setResetError(err instanceof Error ? err.message : "Failed to reset credentials. Please try again.");
+                      } finally {
+                        setResetting(false);
+                      }
                     }}
-                    className="cursor-pointer"
+                    className="cursor-pointer disabled:cursor-not-allowed"
                   >
-                    Reset credentials
+                    {resetting && <Loader2 className="size-4 animate-spin" />}
+                    {resetting ? "Resetting…" : "Reset credentials"}
                   </Button>
                 </div>
               </div>
             )}
+          </>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={removeTarget !== null}
+        onOpenChange={(o) => {
+          if (!o && !removing) setRemoveTarget(null);
+        }}
+      >
+        {removeTarget && (
+          <>
+            <DialogHeader>
+              <DialogTitle>Remove member?</DialogTitle>
+              <DialogDescription>
+                {removeTarget.name} will permanently lose access to this organization. This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogClose onClose={() => !removing && setRemoveTarget(null)} />
+            <div className="space-y-4">
+              {removeError && (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+                  {removeError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" disabled={removing} onClick={() => setRemoveTarget(null)} className="cursor-pointer disabled:cursor-not-allowed">
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={removing}
+                  onClick={() => removeUser(removeTarget)}
+                  className="cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {removing && <Loader2 className="size-4 animate-spin" />}
+                  {removing ? "Removing…" : "Remove member"}
+                </Button>
+              </div>
+            </div>
           </>
         )}
       </Dialog>
@@ -455,25 +550,18 @@ function AddUserDialog({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<"participant" | "org_admin">("participant");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (open) {
-      setName("");
-      setEmail("");
-      setPassword("");
-      setRole("participant");
-      setError(null);
-    }
-  }, [open]);
+  // Keyed by open state at the call site: remounts fresh each open.
 
   const submit = async () => {
     setSubmitting(true);
     setError(null);
     try {
-      await apiFetch(`/user/organization/${orgId}/users`, {
+      await apiFetch(`/user/organization/${encodeURIComponent(orgId)}/users`, {
         method: "POST",
         body: JSON.stringify({ name, email, password, role }),
       });
@@ -493,18 +581,44 @@ function AddUserDialog({
         <DialogDescription>They log in with these credentials. Share the password securely.</DialogDescription>
       </DialogHeader>
       <DialogClose onClose={onClose} />
-      <div className="space-y-4">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!submitting) void submit();
+        }}
+      >
         <div className="space-y-1.5">
           <Label htmlFor="au-name">Full name</Label>
-          <Input id="au-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ada Lovelace" />
+          <Input id="au-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ada Lovelace" autoComplete="name" required />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="au-email">Email</Label>
-          <Input id="au-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ada@company.com" />
+          <Input id="au-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ada@company.com" autoComplete="email" required />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="au-password">Temporary password</Label>
-          <Input id="au-password" type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" minLength={8} />
+          <div className="relative">
+            <Input
+              id="au-password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              minLength={8}
+              autoComplete="new-password"
+              required
+              className="pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-zinc-400 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-zinc-200 dark:focus-visible:ring-zinc-300/30"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
         </div>
         <div className="space-y-1.5">
           <Label>Role</Label>
@@ -513,6 +627,7 @@ function AddUserDialog({
               <button
                 key={r}
                 type="button"
+                aria-pressed={role === r}
                 onClick={() => setRole(r)}
                 className={`rounded-lg border px-3 py-2 text-sm capitalize transition-colors cursor-pointer ${
                   role === r
@@ -526,16 +641,16 @@ function AddUserDialog({
           </div>
         </div>
         {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
         )}
         <div className="flex justify-end gap-2 pt-1">
-          <Button variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
-          <Button onClick={submit} disabled={!name.trim() || !email.trim() || password.length < 8 || submitting} className="cursor-pointer disabled:cursor-not-allowed">
+          <Button type="button" variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
+          <Button type="submit" disabled={!name.trim() || !email.trim() || password.length < 8 || submitting} className="cursor-pointer disabled:cursor-not-allowed">
             {submitting && <Loader2 className="size-4 animate-spin" />}
             {submitting ? "Creating…" : "Create user"}
           </Button>
         </div>
-      </div>
+      </form>
     </Dialog>
   );
 }

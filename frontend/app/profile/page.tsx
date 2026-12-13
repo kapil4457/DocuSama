@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Loader2, UserRound } from "lucide-react";
 import { useAuthState } from "@/lib/auth";
 import {
@@ -11,9 +12,15 @@ import {
   nowIso,
   startOfCurrentMonth,
 } from "@/lib/consumption";
-import { ConsumptionPanel } from "@/components/stats/consumption-panel";
-import { AiCreditsCard } from "@/components/stats/ai-credits-card";
 import { RangeFilter } from "@/components/stats/range-filter";
+
+// Below-the-fold stats: keep their JS out of the initial profile bundle.
+const ConsumptionPanel = dynamic(() =>
+  import("@/components/stats/consumption-panel").then((m) => m.ConsumptionPanel)
+);
+const AiCreditsCard = dynamic(() =>
+  import("@/components/stats/ai-credits-card").then((m) => m.AiCreditsCard)
+);
 
 export default function ProfilePage() {
   const { user, ready } = useAuthState();
@@ -32,22 +39,28 @@ export default function ProfilePage() {
   }, [ready, user, router]);
 
   useEffect(() => {
-    if (range === null) setRange({ from: startOfCurrentMonth(), to: nowIso() });
+    if (range === null) {
+      const t = setTimeout(
+        () => setRange({ from: startOfCurrentMonth(), to: nowIso() }),
+        0
+      );
+      return () => clearTimeout(t);
+    }
   }, [range]);
 
-  const load = useCallback(async () => {
-    if (!user || !range) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchMyConsumption(range);
-      setData(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load your stats");
-    } finally {
-      setLoading(false);
-    }
-  }, [user, range]);
+  const userId = user?.userId;
+  const load = useCallback(() => {
+    if (!userId || !range) return Promise.resolve();
+    return fetchMyConsumption(range)
+      .then((res) => {
+        setData(res);
+        setError(null);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to load your stats");
+      })
+      .finally(() => setLoading(false));
+  }, [userId, range]);
 
   useEffect(() => {
     load();
@@ -63,27 +76,30 @@ export default function ProfilePage() {
 
   const initials = user.name
     .split(" ")
+    .filter(Boolean)
     .map((p) => p[0])
     .slice(0, 2)
     .join("")
     .toUpperCase();
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 animate-in fade-in duration-300 px-4 py-10">
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-zinc-950 text-sm font-semibold text-zinc-50 dark:bg-zinc-100 dark:text-zinc-950">
             {initials}
           </span>
-          <div>
+          <div className="min-w-0">
             <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
               <UserRound className="size-6 text-zinc-400" />
               Profile
             </h1>
-            <p className="mt-1 text-sm text-zinc-500">
-              {user.name} · {user.email}
-              <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
-              <span className="capitalize">{user.role.replace(/_/g, " ")}</span>
+            <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-zinc-500">
+              <span className="truncate">{user.name}</span>
+              <span aria-hidden className="shrink-0 text-zinc-300 dark:text-zinc-600">·</span>
+              <span className="truncate">{user.email}</span>
+              <span aria-hidden className="shrink-0 text-zinc-300 dark:text-zinc-600">·</span>
+              <span className="shrink-0 capitalize">{user.role.replace(/_/g, " ")}</span>
             </p>
           </div>
         </div>

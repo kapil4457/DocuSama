@@ -1,10 +1,18 @@
 @import "tailwindcss";
 
-
+/* Class-driven dark mode: the inline script in the root layout mirrors the
+ * OS preference into `.dark` on <html> before first paint (and keeps it in
+ * sync), so `dark:` utilities and `.dark` descendant rules agree. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --background: #fafafa;
   --foreground: #09090b;
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -20,6 +28,16 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+  /* Safety net: no single unbreakable string should ever produce
+   * page-level horizontal scrolling. (clip preserves position: sticky.) */
+  overflow-x: clip;
+}
+
+/* Code inside a markdown <pre> should not also get the inline-code pill. */
+.markdown-body pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
 }
 
 /* Slim, unobtrusive scrollbar for chat scroll areas: blends into the page
@@ -100,6 +118,23 @@ body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* Directional entrances used by toasts/menus (previously referenced
+ * tailwindcss-animate classes that were never defined). */
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slide-in-top {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-in-bottom {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .animate-in {
   animation-duration: 200ms;
   animation-fill-mode: both;
@@ -111,6 +146,10 @@ body {
 .rise-in-sm { animation-name: rise-in-sm; }
 .drop-in { animation-name: drop-in; }
 .slide-up-fade { animation-name: slide-up-fade; }
+/* After .fade-in so these win when combined (keyframes include opacity). */
+.slide-in-from-right { animation-name: slide-in-right; }
+.slide-in-from-top-1 { animation-name: slide-in-top; }
+.slide-in-from-bottom-2 { animation-name: slide-in-bottom; }
 
 .duration-200 { animation-duration: 200ms; }
 .duration-300 { animation-duration: 300ms; }
@@ -164,6 +203,15 @@ main {
   .hover-lift:hover {
     transform: none !important;
     box-shadow: none !important;
+  }
+  /* Inline-style toast progress bar (class added in toast.tsx). */
+  .toast-timer-bar {
+    animation: none !important;
+  }
+  /* Essential loading indicators keep spinning, just more slowly. */
+  .animate-spin,
+  .animate-ping {
+    animation-duration: 2.5s !important;
   }
 }
 

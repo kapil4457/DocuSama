@@ -1,17 +1,5 @@
-"use client";
-
 import { MessageSquare } from "lucide-react";
-
-/** Client-side current year: the footer prerenders statically, so the year
- * is only computed on the client. suppressHydrationWarning absorbs the
- * (year-only) difference between the prerendered and hydrated markup. */
-function FooterYear() {
-  return (
-    <span suppressHydrationWarning>
-      {typeof window === "undefined" ? "" : new Date().getFullYear()}
-    </span>
-  );
-}
+import { FooterYear } from "@/components/footer-year";
 
 function LinkedInIcon() {
   return (
@@ -29,30 +17,28 @@ function GitHubIcon() {
   );
 }
 
+const socialLinkClassName =
+  "flex size-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-zinc-300 dark:focus-visible:ring-zinc-300/30";
+
 export function Footer() {
   return (
-    <footer className="relative z-0 mt-auto border-t border-zinc-200/60 bg-white/60 dark:border-zinc-800/60 dark:bg-zinc-950/60 dark:bg-zinc-800 dark:border-zinc-700">
-      <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-zinc-500 sm:flex-row0">
-        <span className="flex items-center gap-1.5">
-          <MessageSquare className="size-3.5 text-zinc-400" />
+    <footer className="relative z-0 mt-auto border-t border-zinc-200/60 bg-white/60 dark:border-zinc-800/60 dark:bg-zinc-950/60">
+      <div className="mx-auto flex w-full max-w-6xl flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2.5 text-xs text-zinc-500 dark:text-zinc-400 sm:justify-between">
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
+          <MessageSquare className="size-3.5 text-zinc-400" aria-hidden />
           DocuSama
-        </span>
-        <span>
-          © <FooterYear /> Kapil Soni · All rights reserved
-        </span>
-        <span className="flex items-center gap-3">
+          <span aria-hidden className="text-zinc-300 dark:text-zinc-600">·</span>
           <span>
-            Built by{" "}
-            <span className="font-medium text-zinc-600 dark:text-zinc-400">
-              Kapil Soni
-            </span>
+            © <FooterYear /> Kapil Soni · All rights reserved
           </span>
+        </span>
+        <span className="flex items-center gap-1">
           <a
             href="https://www.linkedin.com/in/kapil4457/"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Kapil Soni on LinkedIn"
-            className="text-zinc-400 transition-colors hover:text-zinc-700 dark:hover:text-zinc-300"
+            className={socialLinkClassName}
           >
             <LinkedInIcon />
           </a>
@@ -61,7 +47,7 @@ export function Footer() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Kapil Soni on GitHub"
-            className="text-zinc-400 transition-colors hover:text-zinc-700 dark:hover:text-zinc-300"
+            className={socialLinkClassName}
           >
             <GitHubIcon />
           </a>

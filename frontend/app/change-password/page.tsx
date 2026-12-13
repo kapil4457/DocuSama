@@ -68,7 +68,13 @@ export default function ChangePasswordPage() {
     }
   };
 
-  if (!ready || !user) return null;
+  if (!ready || !user) {
+    return (
+      <main className="flex flex-1 items-center justify-center">
+        <Loader2 className="size-6 animate-spin text-zinc-400" />
+      </main>
+    );
+  }
 
   const forced = Boolean(user.passwordChangeRequired);
 
@@ -76,10 +82,10 @@ export default function ChangePasswordPage() {
     <main className="flex flex-1 items-center justify-center px-4 py-16">
       <Card className="w-full max-w-sm shadow-lg shadow-zinc-950/5 animate-in rise-in duration-500 ease-out-soft">
         <CardHeader className="items-center text-center">
-          <span className="mx-auto mb-2 flex size-10 items-center justify-center rounded-xl bg-zinc-950 text-zinc-50 dark:bg-zinc-950 dark:text-zinc-950">
+          <span className="mx-auto mb-2 flex size-10 items-center justify-center rounded-xl bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950">
             <KeyRound className="size-5" />
           </span>
-          <CardTitle className="text-xl">Change your password</CardTitle>
+          <CardTitle as="h1" className="text-xl">Change your password</CardTitle>
           <CardDescription>
             {forced
               ? "You signed in with a temporary password. Choose a new one to continue."
@@ -98,6 +104,9 @@ export default function ChangePasswordPage() {
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
                 autoComplete="current-password"
+                disabled={loading}
+                aria-describedby={error ? "change-password-error" : undefined}
+                aria-invalid={error ? true : undefined}
               />
             </div>
             <div className="space-y-1.5">
@@ -111,6 +120,9 @@ export default function ChangePasswordPage() {
                 required
                 minLength={8}
                 autoComplete="new-password"
+                disabled={loading}
+                aria-describedby={error ? "change-password-error" : undefined}
+                aria-invalid={error ? true : undefined}
               />
             </div>
             <div className="space-y-1.5">
@@ -123,10 +135,17 @@ export default function ChangePasswordPage() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 autoComplete="new-password"
+                disabled={loading}
+                aria-describedby={error ? "change-password-error" : undefined}
+                aria-invalid={error ? true : undefined}
               />
             </div>
             {error && (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+              <p
+                id="change-password-error"
+                role="alert"
+                className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400"
+              >
                 {error}
               </p>
             )}

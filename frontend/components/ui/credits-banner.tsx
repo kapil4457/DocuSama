@@ -27,11 +27,11 @@ export function CreditsExhaustedBanner() {
       <div
         role="alert"
         className={cn(
-          "pointer-events-auto flex items-center gap-3 rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 shadow-md",
-          "dark:border-rose-700/60 dark:bg-rose-950 dark:text-rose-100"
+          "pointer-events-auto flex items-center gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-2.5 shadow-md animate-in drop-in duration-200 ease-out-soft",
+          "dark:border-red-700/60 dark:bg-red-950 dark:text-red-100"
         )}
       >
-        <BatteryLow className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden />
+        <BatteryLow className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
         <p className="text-sm">
           <span className="font-medium">Monthly AI budget exhausted.</span>{" "}
           Ask your organization admin for a higher budget, or wait for the
@@ -41,7 +41,7 @@ export function CreditsExhaustedBanner() {
           type="button"
           aria-label="Dismiss"
           onClick={() => setVisible(false)}
-          className="ml-1 rounded p-0.5 text-rose-600 hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-900/50"
+          className="ml-1 cursor-pointer rounded p-1 text-red-600 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/50 dark:text-red-400 dark:hover:bg-red-900/50"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>

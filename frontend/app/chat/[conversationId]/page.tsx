@@ -1,7 +1,8 @@
 "use client";
 
-import { Suspense, use, useCallback, useEffect, useRef, useState } from "react";
+import { memo, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
     Plug,
@@ -10,6 +11,7 @@ import {
   FileText,
   Loader2,
   Send,
+  Square,
   Sparkles,
   SlidersHorizontal,
   Trash2,
@@ -24,21 +26,26 @@ import {
   DialogDescription,
   DialogClose,
 } from "@/components/ui/dialog";
-import { useAuthState } from "@/lib/auth";
+import { getUser, useAuthState } from "@/lib/auth";
 import {
   deleteConversation,
   getMessages,
+  listConversations,
   listGlobalDocuments,
   listWorkspaceDocuments,
   streamChatMessage,
-  ChatStreamError,
   type AgentStep,
   type ChatMessageDTO,
   type DocumentOption,
 } from "@/lib/chat";
 import { useToastHelpers } from "@/components/ui/toast";
 import { SourcesDialog, type SourcesDialogState } from "@/components/chat/sources-dialog";
-import { Markdown } from "@/components/chat/markdown";
+
+// Markdown (micromark stack) is only needed once an answer renders —
+// keep it out of the initial route bundle.
+const Markdown = dynamic(() =>
+  import("@/components/chat/markdown").then((m) => m.Markdown)
+);
 
 export default function ConversationPage({
   params,
@@ -67,9 +74,10 @@ function ConversationPageContent({
 
 function ConversationInner({ conversationId }: { conversationId: string }) {
   const router = useRouter();
-  const { user, ready } = useAuthState();
+  const { ready } = useAuthState();
   const inputRef = useRef<HTMLInputElement>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const sendingRef = useRef(false);
 
   const [messages, setMessages] = useState<ChatMessageDTO[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -114,25 +122,33 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
       toastError("Failed", msg);
     } finally {
       setDeleting(false);
-      setDeleteOpen(false);
     }
   };
 
+  const toggleThinking = useCallback((id: string) => {
+    setOpenThinking((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
+
   useEffect(() => {
     if (!ready) return; // wait for localStorage hydration before guarding
-    if (!user) {
+    // Read the store directly instead of depending on the user object:
+    // identity changes on every token refresh would otherwise reload
+    // (and clobber) the thread mid-turn.
+    if (!getUser()) {
       router.replace("/login");
       return;
     }
+    let cancelled = false;
     getMessages(conversationId)
       .then(async (res) => {
+        if (cancelled) return;
         setMessages(res.messages);
         // Conversation scope/title come from the conversations list normally;
         // the messages payload doesn't include them, so fetch the list once
         // for the header. Failure is non-fatal.
         try {
-          const { listConversations } = await import("@/lib/chat");
           const list = await listConversations();
+          if (cancelled) return;
           const convo = list.conversations.find((c) => c.id === conversationId);
           if (convo) {
             setConversationScope({ workspaceId: convo.workspace_id, title: convo.title });
@@ -141,20 +157,32 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
           // non-fatal
         }
       })
-      .catch((err) =>
-        setLoadError(err instanceof Error ? err.message : "Failed to load conversation")
-      )
-      .finally(() => undefined);
-  }, [user, ready, conversationId, router]);
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load conversation");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, conversationId, router]);
 
   const scope = conversationScope?.workspaceId ?? null;
 
   // Document options for the filter (scope-aware).
   useEffect(() => {
     if (conversationScope === null) return;
+    let cancelled = false;
     (scope ? listWorkspaceDocuments(scope) : listGlobalDocuments())
-      .then((res) => setDocOptions(res.documents))
-      .catch(() => setDocOptions([]));
+      .then((res) => {
+        if (!cancelled) setDocOptions(res.documents);
+      })
+      .catch(() => {
+        if (!cancelled) setDocOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [scope, conversationScope]);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -208,7 +236,8 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
 
   const handleSend = async () => {
     const query = input.trim();
-    if (!query || pending) return;
+    if (!query || pending || sendingRef.current) return;
+    sendingRef.current = true;
     setInput("");
     setPending(true);
     // The user just initiated a turn — snap to the bottom and stay there so
@@ -313,17 +342,24 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
       setLiveSteps([]);
       setLiveThinkingOpen(false);
       setLiveAnswer("");
-      if (!(err instanceof ChatStreamError && err.code === "generation_unavailable")) {
-        toastError("Generation failed", msg);
-      }
+      toastError("Generation failed", msg);
+      let persisted = false;
       try {
         const res = await getMessages(conversationId);
         setMessages(res.messages);
-        setLoadError(msg);
+        persisted = res.messages.some(
+          (m) => m.role === "user" && m.content.trim() === query
+        );
       } catch {
-        setLoadError(msg);
+        // Keep the optimistic state; the toast above carries the error.
+      }
+      // Restore the prompt unless the server actually stored it, so a
+      // failed send never eats the user's text.
+      if (!persisted) {
+        setInput((prev) => (prev.trim() ? prev : query));
       }
     } finally {
+      sendingRef.current = false;
       if (streamAbortRef.current === streamController) {
         streamAbortRef.current = null;
         setPending(false);
@@ -354,13 +390,17 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
 
   return (
     <main className="mx-auto flex h-[calc(100dvh_-_3.5rem_-_1px)] w-full max-w-3xl flex-col overflow-hidden px-4 pb-4 pt-6">
-      <header className="mb-4 flex items-center justify-between">
-        <div className="min-w-0">
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
             {conversationScope?.title ?? "Conversation"}
           </h1>
-          <p className="text-xs text-zinc-500">
-            {conversationScope?.workspaceId ? "Workspace documents + global" : "Global documents"}
+          <p className="truncate text-xs text-zinc-500">
+            {conversationScope === null
+              ? "Loading documents…"
+              : conversationScope.workspaceId
+                ? "Workspace documents + global"
+                : "Global documents"}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -377,6 +417,8 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
             variant="outline"
             size="sm"
             className="cursor-pointer"
+            aria-expanded={docFilterOpen}
+            aria-controls="doc-filter-panel"
             onClick={() => setDocFilterOpen((v) => !v)}
           >
             <SlidersHorizontal className="size-4" />
@@ -434,7 +476,10 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="scrollbar-slim min-h-0 flex-1 space-y-4 overflow-y-auto py-2 pr-1.5"
+        role="log"
+        aria-label="Conversation messages"
+        tabIndex={0}
+        className="scrollbar-slim min-h-0 flex-1 space-y-4 overflow-y-auto py-2 pr-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/20 dark:focus-visible:ring-zinc-300/20"
       >
         {visible.length === 0 && !pending && (
           <div className="mt-16 flex flex-col items-center gap-3 text-center">
@@ -458,7 +503,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
           if (m.role === "user") {
             return (
               <div key={m.id} className="flex justify-end">
-                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-zinc-950 px-4 py-2.5 text-sm break-words text-zinc-50 animate-in rise-in-sm duration-300 ease-out-soft dark:bg-zinc-100 dark:text-zinc-950">
+                <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-zinc-950 px-4 py-2.5 text-sm break-words text-zinc-50 animate-in rise-in-sm duration-300 ease-out-soft [content-visibility:auto] dark:bg-zinc-100 dark:text-zinc-950">
                   {m.content}
                 </div>
               </div>
@@ -466,108 +511,24 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
           }
 
           // assistant answer
-          const citations = m.citations?.sources ?? [];
-          // Unique citations = distinct documents across all citations.
-          const uniqueCitations = [
-            ...new Map(citations.map((c) => [c.document_id, c])).values(),
-          ];
-          // Persistent thinking trail: streamed this session, or rebuilt from
-          // the answer row's persisted metadata after a reload.
           const trail: AgentStep[] =
             stepsByMessage[m.id] ??
-            ((m.metadata?.agent_steps as AgentStep[] | undefined) ?? []);
+            ((m.metadata?.agent_steps as AgentStep[] | undefined) ?? EMPTY_STEPS);
           return (
-            <div key={m.id} className="space-y-1.5">
-              {trail.length > 0 && (
-                <div className="pl-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenThinking((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
-                    }
-                    className="flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200/70 px-2.5 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70 dark:border-zinc-700"
-                    aria-expanded={!!openThinking[m.id]}
-                  >
-                    <Sparkles className="size-3" />
-                    Response trail
-                    <ChevronDown
-                      className={`size-3 transition-transform duration-200 ${openThinking[m.id] ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  {openThinking[m.id] && (
-                    <div className="mt-1.5 animate-in fade-in slide-in-from-top-1 duration-200 ease-out-soft">
-                      <ThinkingTimeline steps={trail} />
-                    </div>
-                  )}
-                </div>
-              )}
-              <div className="flex justify-start">
-                <div
-                  className={`max-w-[85%] rounded-2xl rounded-bl-sm border px-4 py-2.5 text-sm leading-relaxed break-words animate-in rise-in-sm duration-300 ease-out-soft ${
-                    m.status === "failed"
-                      ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
-                      : "border-zinc-200/80 bg-white text-zinc-950 dark:border-zinc-800 dark:text-zinc-50 dark:bg-zinc-800 dark:border-zinc-700"
-                  }`}
-                >
-                  <Markdown>{stripCitationMarkers(m.content)}</Markdown>
-                  {(() => {
-                    const mcpTools = (m.metadata?.mcp_tools as string[] | undefined) ?? [];
-                    return mcpTools.length > 0 ? (
-                      <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200/70 bg-emerald-50/70 px-3 py-1.5 dark:border-emerald-900/60 dark:bg-emerald-950/40">
-                        <Plug className="mt-0.5 size-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                          Generated via MCP: {mcpTools.join(', ')}
-                        </p>
-                      </div>
-                    ) : null;
-                  })()}
-                  {m.needs_info && (
-                    <div className="mt-2 flex items-start gap-2 rounded-lg border border-indigo-200/70 bg-indigo-50/70 px-3 py-2 dark:border-indigo-900/60 dark:bg-indigo-950/40">
-                      <Sparkles className="mt-0.5 size-3.5 shrink-0 text-indigo-500 dark:text-indigo-400" />
-                      <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
-                          Need more information
-                        </p>
-                        <p className="mt-0.5 text-sm text-indigo-900 dark:text-indigo-200">
-                          {m.needs_info}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  {m.status === "degraded" && (
-                    <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-[11px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
-                      Some sources could not be matched to the answer — showing all sources.
-                    </p>
-                  )}
-                </div>
-              </div>
-              {m.latency_ms !== null && (
-                <div className="pl-1">
-                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums">
-                    {(m.latency_ms / 1000).toFixed(1)}s
-                  </span>
-                </div>
-              )}
-              {uniqueCitations.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pl-1">
-                  <button
-                    onClick={() =>
-                      setSourcesState({ title: "Citations", citations })
-                    }
-                    className="flex cursor-pointer items-center gap-1 rounded-full border border-zinc-200/80 px-2 py-0.5 text-[10px] text-zinc-500 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70 dark:border-zinc-700"
-                  >
-                    <FileText className="size-3" />
-                    Citations ({uniqueCitations.length})
-                  </button>
-                </div>
-              )}
-            </div>
+            <AssistantMessage
+              key={m.id}
+              m={m}
+              trail={trail}
+              thinkingOpen={!!openThinking[m.id]}
+              onToggleThinking={toggleThinking}
+              onOpenSources={setSourcesState}
+            />
           );
         })}
 
         {pending && (
           <div className="flex justify-start">
-            <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-zinc-200/80 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+            <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-zinc-200/80 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-800">
               <button
                 type="button"
                 onClick={() => setLiveThinkingOpen((v) => !v)}
@@ -587,7 +548,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
                     <>
                       <span className="align-middle">{liveSteps[liveSteps.length - 1].label}</span>
                       {liveSteps[liveSteps.length - 1].detail && (
-                        <span className="ml-1.5 text-zinc-4000">
+                        <span className="ml-1.5 text-zinc-400">
                           · {liveSteps[liveSteps.length - 1].detail}
                         </span>
                       )}
@@ -600,7 +561,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
               </button>
               {liveThinkingOpen && liveSteps.length > 1 && (
                 <div className="animate-in fade-in slide-in-from-top-1 duration-200 ease-out-soft mt-3">
-                  <ThinkingTimeline steps={liveSteps.slice(0, -1)} />
+                  <ThinkingTimeline steps={liveSteps.slice(0, -1)} active />
                 </div>
               )}
             </div>
@@ -608,7 +569,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
         )}
         {pending && liveAnswer && (
           <div className="flex justify-start">
-            <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-zinc-200/80 bg-white px-4 py-2.5 text-sm leading-relaxed break-words dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+            <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-zinc-200/80 bg-white px-4 py-2.5 text-sm leading-relaxed break-words dark:border-zinc-800 dark:bg-zinc-800">
               <p className="mb-1 text-[10px] text-zinc-400">Draft · validating</p>
               <Markdown>{stripCitationMarkers(liveAnswer)}</Markdown>
             </div>
@@ -629,9 +590,10 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
             </button>
           </div>
         )}
-        <div className="flex items-center gap-2 rounded-2xl border border-zinc-200/80 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+        <div className="flex items-center gap-2 rounded-2xl border border-zinc-200/80 bg-white p-2 shadow-sm transition-shadow focus-within:border-zinc-400 focus-within:ring-2 focus-within:ring-zinc-950/20 dark:border-zinc-800 dark:bg-zinc-800 dark:focus-within:border-zinc-600 dark:focus-within:ring-zinc-300/20">
           <Input
             ref={inputRef}
+            aria-label="Ask about your documents"
             placeholder="Ask about your documents…"
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -645,15 +607,27 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
             maxLength={2000}
             className="border-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
-          <Button
-            size="icon"
-            onClick={handleSend}
-            disabled={pending || !input.trim()}
-            className="cursor-pointer disabled:cursor-not-allowed"
-            aria-label="Send"
-          >
-            <Send className="size-4" />
-          </Button>
+          {pending ? (
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => streamAbortRef.current?.abort()}
+              className="cursor-pointer"
+              aria-label="Stop generating"
+            >
+              <Square className="size-4" />
+            </Button>
+          ) : (
+            <Button
+              size="icon"
+              onClick={handleSend}
+              disabled={!input.trim()}
+              className="cursor-pointer disabled:cursor-not-allowed"
+              aria-label="Send"
+            >
+              <Send className="size-4" />
+            </Button>
+          )}
         </div>
       </div>
 
@@ -661,6 +635,117 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
     </main>
   );
 }
+
+const EMPTY_STEPS: AgentStep[] = [];
+
+/** One assistant answer. Memoized on the message object so typing in the
+ *  composer and streaming tokens do not re-render/re-parse history. */
+const AssistantMessage = memo(function AssistantMessage({
+  m,
+  trail,
+  thinkingOpen,
+  onToggleThinking,
+  onOpenSources,
+}: {
+  m: ChatMessageDTO;
+  trail: AgentStep[];
+  thinkingOpen: boolean;
+  onToggleThinking: (id: string) => void;
+  onOpenSources: (state: SourcesDialogState) => void;
+}) {
+  const citations = m.citations?.sources ?? [];
+  const uniqueCitations = [
+    ...new Map(citations.map((c) => [c.document_id, c])).values(),
+  ];
+  return (
+      <div className="space-y-1.5">
+        {trail.length > 0 && (
+          <div className="pl-1">
+            <button
+              type="button"
+              onClick={() =>
+                onToggleThinking(m.id)
+              }
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200/70 px-2.5 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70"
+              aria-expanded={thinkingOpen}
+            >
+              <Sparkles className="size-3" />
+              Response trail
+              <ChevronDown
+                className={`size-3 transition-transform duration-200 ${thinkingOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {thinkingOpen && (
+              <div className="mt-1.5 animate-in fade-in slide-in-from-top-1 duration-200 ease-out-soft">
+                <ThinkingTimeline steps={trail} />
+              </div>
+            )}
+          </div>
+        )}
+        <div className="flex justify-start">
+          <div
+            className={`max-w-[85%] rounded-2xl rounded-bl-sm border px-4 py-2.5 text-sm leading-relaxed break-words animate-in rise-in-sm duration-300 ease-out-soft ${
+              m.status === "failed"
+                ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+                : "border-zinc-200/80 bg-white text-zinc-950 dark:border-zinc-800 dark:text-zinc-50 dark:bg-zinc-800"
+            } [content-visibility:auto]`}
+          >
+            <Markdown>{stripCitationMarkers(m.content)}</Markdown>
+            {(() => {
+              const mcpTools = (m.metadata?.mcp_tools as string[] | undefined) ?? [];
+              return mcpTools.length > 0 ? (
+                <div className="mt-2 flex items-center gap-2 rounded-lg border border-emerald-200/70 bg-emerald-50/70 px-3 py-1.5 dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                  <Plug className="mt-0.5 size-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                    Generated via MCP: {mcpTools.join(', ')}
+                  </p>
+                </div>
+              ) : null;
+            })()}
+            {m.needs_info && (
+              <div className="mt-2 flex items-start gap-2 rounded-lg border border-sky-200/70 bg-sky-50/70 px-3 py-2 dark:border-sky-900/60 dark:bg-sky-950/40">
+                <Sparkles className="mt-0.5 size-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-sky-600 dark:text-sky-400">
+                    Need more information
+                  </p>
+                  <p className="mt-0.5 text-sm text-sky-900 dark:text-sky-200">
+                    {m.needs_info}
+                  </p>
+                </div>
+              </div>
+            )}
+            {m.status === "degraded" && (
+              <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-[11px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+                Some sources could not be matched to the answer — showing all sources.
+              </p>
+            )}
+          </div>
+        </div>
+        {m.latency_ms !== null && (
+          <div className="pl-1">
+            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+              {(m.latency_ms / 1000).toFixed(1)}s
+            </span>
+          </div>
+        )}
+        {uniqueCitations.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pl-1">
+            <button
+              type="button"
+              onClick={() =>
+                onOpenSources({ title: "Citations", citations })
+              }
+              className="flex cursor-pointer items-center gap-1 rounded-full border border-zinc-200/80 px-2 py-0.5 text-[10px] text-zinc-500 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70"
+            >
+              <FileText className="size-3" />
+              Citations ({uniqueCitations.length})
+            </button>
+          </div>
+        )}
+      </div>
+  );
+});
 
 /** Strips [1] / [1, 3] citation markers from stored answers (legacy rows).
  * Newlines and structure are preserved — answers render as markdown. */
@@ -687,7 +772,7 @@ function ThinkingTimeline({ steps, active = false }: { steps: AgentStep[]; activ
             <p className="leading-snug text-zinc-700 dark:text-zinc-300">
               {s.label}
               {s.detail && (
-                <span className="ml-1.5 break-all text-zinc-4000">
+                <span className="ml-1.5 break-all text-zinc-400">
                   · {s.detail}
                 </span>
               )}
@@ -711,15 +796,16 @@ function DocumentFilter({
   onClear: () => void;
 }) {
   return (
-    <div className="mb-3 rounded-2xl border border-zinc-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-800 dark:border-zinc-700">
+    <div id="doc-filter-panel" className="mb-3 rounded-2xl border border-zinc-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-800">
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs font-medium uppercase tracking-wider text-zinc-4000">
+        <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
           Search scope
         </p>
         {selected.size > 0 && (
           <button
+            type="button"
             onClick={onClear}
-            className="cursor-pointer text-xs text-zinc-500 underline hover:text-zinc-700"
+            className="cursor-pointer text-xs text-zinc-500 underline hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
           >
             Clear ({selected.size} selected)
           </button>
@@ -736,6 +822,8 @@ function DocumentFilter({
             return (
               <button
                 key={d.documentId}
+                type="button"
+                aria-pressed={active}
                 onClick={() => onToggle(d.documentId)}
                 className={`flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
                   active
@@ -750,7 +838,7 @@ function DocumentFilter({
           })}
         </div>
       )}
-      <p className="mt-2 text-[11px] text-zinc-4000">
+      <p className="mt-2 text-[11px] text-zinc-400">
         {selected.size === 0
           ? "All documents in scope are searched."
           : `Restricted to ${selected.size} selected document${selected.size === 1 ? "" : "s"}.`}

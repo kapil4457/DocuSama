@@ -70,7 +70,7 @@ export function RateLimitBanner() {
     >
       <div
         className={cn(
-          "pointer-events-auto flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-md",
+          "pointer-events-auto flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-md animate-in drop-in duration-200 ease-out-soft",
           "dark:border-amber-700/60 dark:bg-amber-950 dark:text-amber-100"
         )}
       >
@@ -83,8 +83,14 @@ export function RateLimitBanner() {
         <button
           type="button"
           aria-label="Dismiss"
-          onClick={() => setVisible(false)}
-          className="ml-1 rounded p-0.5 text-amber-600 hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-amber-900/50"
+          onClick={() => {
+            setVisible(false);
+            if (timerRef.current) {
+              clearInterval(timerRef.current);
+              timerRef.current = null;
+            }
+          }}
+          className="ml-1 cursor-pointer rounded p-1 text-amber-600 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600/50 dark:text-amber-400 dark:hover:bg-amber-900/50"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>

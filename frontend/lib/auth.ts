@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { API_BASE } from "./config";
 
 export interface AuthUser {
   userId: string;
@@ -34,9 +35,30 @@ function ensureClientSnapshot(): AuthSnapshot {
     let restored: AuthUser | null = null;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) restored = JSON.parse(raw) as AuthUser;
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AuthUser> | null;
+        // Validate the shape: a corrupt or foreign blob must not
+        // propagate into the UI (e.g. name.split crashes).
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          typeof parsed.userId === "string" &&
+          typeof parsed.name === "string" &&
+          typeof parsed.email === "string" &&
+          typeof parsed.role === "string"
+        ) {
+          restored = parsed as AuthUser;
+        } else {
+          window.localStorage.removeItem(STORAGE_KEY);
+        }
+      }
     } catch {
       restored = null;
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // storage unavailable; nothing to clean
+      }
     }
     clientSnapshot = { user: restored, ready: true };
   }
@@ -78,32 +100,50 @@ export function updateTokens(
   });
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 /**
  * Best-effort server-side logout: revokes the refresh-token family before
  * clearing local state. Network failures never block signing out locally.
  */
 export async function logoutUser(): Promise<void> {
   const current = getUser();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5_000);
   try {
     if (current?.refreshToken) {
       await fetch(`${API_BASE}/user/logout`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refreshToken: current.refreshToken }),
+        signal: controller.signal,
       });
     }
   } catch {
     // Local sign-out proceeds regardless; the refresh token still expires.
   } finally {
+    clearTimeout(timer);
     setUser(null);
   }
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  // Keep tabs in sync: a login/logout/token-rotation in another tab
+  // invalidates this tab's cached snapshot and re-reads storage.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) {
+      clientSnapshot = null;
+      notify();
+    }
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", onStorage);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", onStorage);
+    }
+  };
 }
 
 /**

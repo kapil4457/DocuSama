@@ -22,21 +22,6 @@ interface RegisterResponse {
   upload: { uploadId: string; objectKey: string; chunkSize: number; partUrls: { partNumber: number; url: string }[] };
 }
 
-export function createUploadKeyTracker() {
-  let current: { name: string; size: number; key: string } | null = null;
-  return {
-    keyFor(file: File): string {
-      if (current && current.name === file.name && current.size === file.size) return current.key;
-      const key = crypto.randomUUID();
-      current = { name: file.name, size: file.size, key };
-      return key;
-    },
-    reset() {
-      current = null;
-    },
-  };
-}
-
 export async function uploadDocument(
   file: File,
   payload: UploadRegisterPayload,
@@ -65,23 +50,16 @@ export async function uploadDocument(
     const chunk = file.slice(start, end);
     hasher.update(await chunk.arrayBuffer());
     const res = await fetch(part.url, { method: "PUT", body: chunk });
-    if (!res.ok) throw new Error(`Part ${part.partNumber} upload failed`);
-    parts.push({ partNumber: part.partNumber, etag: res.headers.get("ETag") ?? "" });
+    if (!res.ok) throw new Error(`Part ${part.partNumber} upload failed (${res.status})`);
+    const etag = res.headers.get("ETag");
+    if (!etag) throw new Error(`Part ${part.partNumber} upload returned no ETag`);
+    parts.push({ partNumber: part.partNumber, etag });
   }
 
-  await apiFetch(`/document/register/${register.versionId}/complete`, {
+  await apiFetch(`/document/register/${encodeURIComponent(register.versionId)}/complete`, {
     method: "POST",
     body: JSON.stringify({ uploadId: register.upload.uploadId, parts, hash: hasher.hex() }),
   });
 
   return { alreadyCompleted: false, documentId: register.documentId, versionId: register.versionId };
-}
-
-export function mediaTypeFor(filename: string): string {
-  const ext = filename.split(".").pop()?.toLowerCase() ?? "";
-  const map: Record<string, string> = {
-    pdf: "pdf", docx: "docx", txt: "txt", md: "md", png: "png", html: "html",
-    csv: "csv", xlsx: "xlsx", pptx: "pptx",
-  };
-  return map[ext] ?? "txt";
 }

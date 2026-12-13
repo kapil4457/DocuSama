@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { FileText } from "lucide-react";
 import {
   Dialog,
@@ -28,10 +29,11 @@ export function SourcesDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const open = state !== null;
-  const groups = state
+  const groups = useMemo(() => state
     ? Object.entries(
-        state.citations.reduce<Record<string, Set<number>>>((acc, c) => {
-          const entry = acc[c.document_name] ??= new Set<number>();
+        // Group by document_id (names can collide across documents).
+        state.citations.reduce<Record<string, { name: string; pages: Set<number> }>>((acc, c) => {
+          const entry = (acc[c.document_id] ??= { name: c.document_name, pages: new Set<number>() }).pages;
           // Defensive: some citations have no pages at all (chunk-level
           // sources like CSV tables) — render those without a page label
           // instead of "page undefined".
@@ -40,11 +42,12 @@ export function SourcesDialog({
           }
           return acc;
         }, {})
-      ).map(([name, pages]) => {
-        const sorted = [...pages].sort((a, b) => a - b);
+      ).map(([id, entry]) => {
+        const name = entry.name;
+        const sorted = [...entry.pages].sort((a, b) => a - b);
         // No valid pages at all (e.g. chunk-level sources like CSV tables):
         // render the row without a page label instead of "page undefined".
-        if (sorted.length === 0) return { name, pages: [] as string[] };
+        if (sorted.length === 0) return { id, name, pages: [] as string[] };
         // Compress consecutive pages into ranges: 1, 3, 4, 5 -> "1, 3-5"
         const parts: string[] = [];
         let rangeStart = sorted[0];
@@ -59,9 +62,9 @@ export function SourcesDialog({
           prev = p;
         }
         parts.push(rangeStart === prev ? `${rangeStart}` : `${rangeStart}-${prev}`);
-        return { name, pages: parts };
+        return { id, name, pages: parts };
       })
-    : [];
+    : [], [state]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} contentClassName="max-w-lg">
@@ -78,8 +81,8 @@ export function SourcesDialog({
         ) : (
           groups.map((g) => (
             <div
-              key={g.name}
-              className="flex items-start justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50 dark:border-zinc-700"
+              key={g.id}
+              className="flex items-start justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50"
             >
               <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-950 dark:text-zinc-50">
                 <FileText className="size-3.5 shrink-0 text-zinc-400" />

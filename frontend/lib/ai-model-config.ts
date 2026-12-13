@@ -60,14 +60,14 @@ export function upsertGateway(input: {
 
 export function fetchModels(gatewayId: string, includeInactive = false): Promise<{ models: ModelCatalogEntry[] }> {
   const query = includeInactive ? "?include_inactive=true" : "";
-  return apiFetch(`/admin/ai-gateways/${gatewayId}/models${query}`);
+  return apiFetch(`/admin/ai-gateways/${encodeURIComponent(gatewayId)}/models${query}`);
 }
 
 export function upsertModel(
   gatewayId: string,
   input: Omit<ModelConfigInput, "active">,
 ): Promise<{ model: ModelCatalogEntry }> {
-  return apiFetch(`/admin/ai-gateways/${gatewayId}/models`, {
+  return apiFetch(`/admin/ai-gateways/${encodeURIComponent(gatewayId)}/models`, {
     method: "PUT", body: JSON.stringify(input),
   });
 }
@@ -77,7 +77,7 @@ export function updateModel(
   modelId: string,
   input: ModelConfigInput,
 ): Promise<{ model: ModelCatalogEntry }> {
-  return apiFetch(`/admin/ai-gateways/${gatewayId}/models/${modelId}`, {
+  return apiFetch(`/admin/ai-gateways/${encodeURIComponent(gatewayId)}/models/${encodeURIComponent(modelId)}`, {
     method: "PUT", body: JSON.stringify(input),
   });
 }
@@ -86,13 +86,13 @@ export function deleteModel(
   gatewayId: string,
   modelId: string,
 ): Promise<{ removed: boolean }> {
-  return apiFetch(`/admin/ai-gateways/${gatewayId}/models/${modelId}`, {
+  return apiFetch(`/admin/ai-gateways/${encodeURIComponent(gatewayId)}/models/${encodeURIComponent(modelId)}`, {
     method: "DELETE",
   });
 }
 
 export function setModelAllowed(modelId: string, allowed: boolean): Promise<{ model: ModelCatalogEntry }> {
-  return apiFetch(`/admin/ai-gateways/models/${modelId}/allowed`, {
+  return apiFetch(`/admin/ai-gateways/models/${encodeURIComponent(modelId)}/allowed`, {
     method: "PUT", body: JSON.stringify({ allowed }),
   });
 }
@@ -109,7 +109,7 @@ export function fetchOrganizations(): Promise<{ organizations: OrgSummary[] }> {
 }
 
 export function fetchOrgTaskChains(orgId: string): Promise<{ tasks: TaskChainEntry[] }> {
-  return apiFetch(`/admin/ai-gateways/organization/${orgId}/tasks`);
+  return apiFetch(`/admin/ai-gateways/organization/${encodeURIComponent(orgId)}/tasks`);
 }
 
 export function setOrgTaskChain(orgId: string, input: {
@@ -118,13 +118,13 @@ export function setOrgTaskChain(orgId: string, input: {
   fallback1ModelId?: string | null;
   fallback2ModelId?: string | null;
 }): Promise<{ task: string }> {
-  return apiFetch(`/admin/ai-gateways/organization/${orgId}/tasks`, {
+  return apiFetch(`/admin/ai-gateways/organization/${encodeURIComponent(orgId)}/tasks`, {
     method: "PUT", body: JSON.stringify(input),
   });
 }
 
 export function deleteOrgTaskChain(orgId: string, task: string): Promise<{ removed: boolean }> {
-  return apiFetch(`/admin/ai-gateways/organization/${orgId}/tasks/${task}`, { method: "DELETE" });
+  return apiFetch(`/admin/ai-gateways/organization/${encodeURIComponent(orgId)}/tasks/${encodeURIComponent(task)}`, { method: "DELETE" });
 }
 
 export interface ModelWithGateway extends ModelCatalogEntry {
@@ -132,5 +132,5 @@ export interface ModelWithGateway extends ModelCatalogEntry {
 }
 
 export function deleteGateway(gatewayId: string): Promise<{ removed: boolean }> {
-  return apiFetch(`/admin/ai-gateways/${gatewayId}`, { method: "DELETE" });
+  return apiFetch(`/admin/ai-gateways/${encodeURIComponent(gatewayId)}`, { method: "DELETE" });
 }

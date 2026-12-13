@@ -94,7 +94,7 @@ export async function fetchOrgConsumption(
 ): Promise<Consumption | OrgConsumption> {
   const qs = new URLSearchParams({ from: range.from, to: range.to });
   if (userId) qs.set("user_id", userId);
-  return apiFetch(`/consumption/organization/${organizationId}?${qs.toString()}`);
+  return apiFetch(`/consumption/organization/${encodeURIComponent(organizationId)}?${qs.toString()}`);
 }
 
 export function formatTokens(n: number): string {

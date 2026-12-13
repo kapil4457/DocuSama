@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { MessageSquare, Plus, Users, Loader2, FolderOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth";
+import { useAuthState } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
 
 interface WorkspaceRow {
@@ -25,35 +26,33 @@ const PAGE_SIZE = 9;
 
 export default function WorkspacesPage() {
   const router = useRouter();
-  const user = useAuth();
+  const { user, ready } = useAuthState();
   const [data, setData] = useState<PagedWorkspaces | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
   const load = useCallback(
-    async (p: number) => {
+    (p: number) => {
       if (!user?.userId) {
-        setLoading(false);
-        return;
+        return Promise.resolve().then(() => setLoading(false));
       }
       if (user.role === "super_admin") {
         router.replace("/");
-        return;
+        return Promise.resolve();
       }
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await apiFetch<PagedWorkspaces>(`/workspace/list?page=${p}&pageSize=${PAGE_SIZE}`);
-        setData(res);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load workspaces");
-        setData(null);
-      } finally {
-        setLoading(false);
-      }
+      return apiFetch<PagedWorkspaces>(`/workspace/list?page=${p}&pageSize=${PAGE_SIZE}`)
+        .then((res) => {
+          setData(res);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load workspaces");
+          setData(null);
+        })
+        .finally(() => setLoading(false));
     },
-    [user?.userId, user?.role, router]
+    [user, router]
   );
 
   useEffect(() => {
@@ -63,8 +62,8 @@ export default function WorkspacesPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 animate-in fade-in duration-300 px-4 py-10">
-      <div className="flex items-center justify-between gap-4">
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Your workspaces</h1>
           <p className="mt-1 text-sm text-zinc-500">
@@ -80,7 +79,11 @@ export default function WorkspacesPage() {
       </div>
 
       <div className="mt-8">
-        {!user ? (
+        {!ready ? (
+          <div className="flex items-center justify-center py-24">
+            <Loader2 className="size-6 animate-spin text-zinc-400" />
+          </div>
+        ) : !user ? (
           <EmptyState
             icon={FolderOpen}
             title="Log in to view workspaces"
@@ -118,9 +121,9 @@ export default function WorkspacesPage() {
                   key={ws.id}
                   className={`animate-in rise-in duration-500 ease-out-soft ${["", "delay-75", "delay-150"][i % 3]}`}
                 >
-                  <button
-                    onClick={() => router.push(`/workspace/${ws.id}`)}
-                    className="group flex h-full w-full cursor-pointer flex-col gap-3 rounded-2xl border border-zinc-200/70 bg-white/60 p-4 text-left backdrop-blur-sm transition-all duration-300 hover:border-zinc-300 hover:bg-white hover:shadow-md hover:shadow-zinc-950/5 hover:-translate-y-0.5 dark:border-zinc-800/70 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 dark:hover:shadow-black/30 dark:bg-zinc-800 dark:border-zinc-700 dark:hover:border-zinc-600"
+                  <Link
+                    href={`/workspace/${encodeURIComponent(ws.id)}`}
+                    className="group flex h-full w-full cursor-pointer flex-col gap-3 rounded-2xl border border-zinc-200/70 bg-white/60 p-4 text-left backdrop-blur-sm motion-safe:transition-all motion-safe:duration-300 hover:border-zinc-300 hover:bg-white hover:shadow-md hover:shadow-zinc-950/5 motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30 dark:border-zinc-800/70 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 dark:hover:shadow-black/30 dark:bg-zinc-800"
                   >
                     <span className="flex size-10 items-center justify-center rounded-xl bg-zinc-950/5 text-zinc-600 transition-colors group-hover:bg-zinc-950 group-hover:text-zinc-50 dark:bg-white/10 dark:group-hover:bg-zinc-100 dark:group-hover:text-zinc-950 dark:text-zinc-400">
                       <MessageSquare className="size-5" />
@@ -132,7 +135,7 @@ export default function WorkspacesPage() {
                         {ws.memberCount} {ws.memberCount === 1 ? "member" : "members"}
                       </span>
                     </span>
-                  </button>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -162,7 +165,7 @@ function Pagination({
   onPageChange: (p: number) => void;
 }) {
   return (
-    <div className="mt-8 flex items-center justify-between border-t border-zinc-200/70 pt-4 dark:border-zinc-800/70 dark:border-zinc-700">
+    <div className="mt-8 flex items-center justify-between border-t border-zinc-200/70 pt-4 dark:border-zinc-800/70">
       <p className="text-sm text-zinc-500">
         {total} {total === 1 ? "workspace" : "workspaces"}
       </p>

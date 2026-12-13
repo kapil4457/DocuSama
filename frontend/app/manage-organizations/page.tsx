@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
-import { useAuth } from "@/lib/auth";
+import { useAuthState } from "@/lib/auth";
+import { useToastHelpers } from "@/components/ui/toast";
 import { apiFetch } from "@/lib/api";
 
 interface OrganizationRow {
@@ -29,7 +30,7 @@ interface PagedOrganizations {
 const PAGE_SIZE = 8;
 
 export default function ManageOrganizationsPage() {
-  const user = useAuth();
+  const { user, ready } = useAuthState();
   const router = useRouter();
   const [data, setData] = useState<PagedOrganizations | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,27 +43,41 @@ export default function ManageOrganizationsPage() {
   const [createOrgOpen, setCreateOrgOpen] = useState(false);
 
   useEffect(() => {
-    if (user === null) return;
-    if (user.role !== "super_admin") router.replace("/");
-  }, [user, router]);
-
-  const load = useCallback(async (p: number) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<PagedOrganizations>(`/organization/list?page=${p}&pageSize=${PAGE_SIZE}`);
-      setData(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load organizations");
-      setData(null);
-    } finally {
-      setLoading(false);
+    if (!ready) return;
+    if (!user) {
+      router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+      return;
     }
-  }, []);
+    if (user.role !== "super_admin") router.replace("/");
+  }, [ready, user, router]);
+
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   useEffect(() => {
-    if (user?.role === "super_admin") load(page);
-  }, [user, page, load]);
+    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const load = useCallback(
+    (p: number, q: string) => {
+      const suffix = q.trim() ? `&search=${encodeURIComponent(q.trim())}` : "";
+      return apiFetch<PagedOrganizations>(`/organization/list?page=${p}&pageSize=${PAGE_SIZE}${suffix}`)
+        .then((res) => {
+          setData(res);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load organizations");
+          setData(null);
+        })
+        .finally(() => setLoading(false));
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (user?.role === "super_admin") load(page, debouncedSearch);
+  }, [user, page, debouncedSearch, load]);
 
   if (!user || user.role !== "super_admin") {
     return (
@@ -72,9 +87,7 @@ export default function ManageOrganizationsPage() {
     );
   }
 
-  const filtered = data?.organizations.filter((o) =>
-    o.name.toLowerCase().includes(search.toLowerCase())
-  ) ?? [];
+  const filtered = data?.organizations ?? [];
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
   return (
@@ -99,13 +112,14 @@ export default function ManageOrganizationsPage() {
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
         <Input
           placeholder="Filter organizations by name…"
+          aria-label="Filter organizations by name"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           className="pl-9"
         />
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800 dark:border-zinc-700">
+      <div className="mt-5 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-sm dark:border-zinc-800/70 dark:bg-zinc-800">
         {loading ? (
           <div className="flex items-center justify-center py-24">
             <Loader2 className="size-6 animate-spin text-zinc-400" />
@@ -113,18 +127,29 @@ export default function ManageOrganizationsPage() {
         ) : error ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <p className="text-sm text-zinc-500">{error}</p>
-            <Button variant="outline" size="sm" onClick={() => load(page)} className="cursor-pointer">Try again</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoading(true);
+                void load(page, debouncedSearch);
+              }}
+              className="cursor-pointer"
+            >
+              Try again
+            </Button>
           </div>
         ) : (
           <Table
             orgs={filtered}
+            isSearching={debouncedSearch.trim().length > 0}
             onShowDetails={setDetailOrg}
             onEdit={setEditOrg}
             onResetCreds={setResetOrg}
           />
         )}
         {!loading && !error && data && data.total > 0 && (
-          <div className="flex items-center justify-between border-t border-zinc-200/70 px-4 py-3 dark:border-zinc-800/70 dark:border-zinc-700">
+          <div className="flex items-center justify-between border-t border-zinc-200/70 px-4 py-3 dark:border-zinc-800/70">
             <p className="text-sm text-zinc-500">
               {data.total} {data.total === 1 ? "organization" : "organizations"}
             </p>
@@ -146,20 +171,22 @@ export default function ManageOrganizationsPage() {
       </div>
 
       <DetailDialog org={detailOrg} onClose={() => setDetailOrg(null)} />
-      <EditDialog org={editOrg} onClose={() => setEditOrg(null)} onSaved={() => load(page)} />
-      <ResetCredsDialog org={resetOrg} onClose={() => setResetOrg(null)} />
-      <CreateOrgDialog open={createOrgOpen} onClose={() => setCreateOrgOpen(false)} onCreated={() => load(page)} />
+      <EditDialog key={editOrg?.id ?? "none"} org={editOrg} onClose={() => setEditOrg(null)} onSaved={() => load(page, debouncedSearch)} />
+      <ResetCredsDialog key={resetOrg?.id ?? "none"} org={resetOrg} onClose={() => setResetOrg(null)} />
+      <CreateOrgDialog key={createOrgOpen ? "open" : "closed"} open={createOrgOpen} onClose={() => setCreateOrgOpen(false)} onCreated={() => load(page, debouncedSearch)} />
     </main>
   );
 }
 
 function Table({
   orgs,
+  isSearching,
   onShowDetails,
   onEdit,
   onResetCreds,
 }: {
   orgs: OrganizationRow[];
+  isSearching: boolean;
   onShowDetails: (o: OrganizationRow) => void;
   onEdit: (o: OrganizationRow) => void;
   onResetCreds: (o: OrganizationRow) => void;
@@ -186,11 +213,16 @@ function Table({
   useEffect(() => {
     if (!menuOrg) return;
     const onScrollOrResize = () => setMenuOrg(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOrg(null);
+    };
     window.addEventListener("scroll", onScrollOrResize, true);
     window.addEventListener("resize", onScrollOrResize);
+    document.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("scroll", onScrollOrResize, true);
       window.removeEventListener("resize", onScrollOrResize);
+      document.removeEventListener("keydown", onKey);
     };
   }, [menuOrg]);
 
@@ -198,27 +230,31 @@ function Table({
     return (
       <div className="flex flex-col items-center gap-2 py-16 text-center">
         <Building2 className="size-8 text-zinc-300 dark:text-zinc-600" />
-        <p className="text-sm font-medium">No organizations found</p>
-        <p className="text-sm text-zinc-500">Create the first one to get started.</p>
+        <p className="text-sm font-medium">
+          {isSearching ? "No organizations match your search" : "No organizations found"}
+        </p>
+        <p className="text-sm text-zinc-500">
+          {isSearching ? "Try a different name." : "Create the first one to get started."}
+        </p>
       </div>
     );
   }
 
   return (
     <div className="overflow-x-auto">
-    <table className="w-full text-sm">
+    <table className="w-full min-w-[560px] text-sm">
       <thead>
-        <tr className="border-b border-zinc-200/70 text-left text-xs uppercase tracking-wider text-zinc-400 dark:border-zinc-800/70 dark:border-zinc-700">
-          <th className="px-4 py-3 font-medium">Organization</th>
-          <th className="px-4 py-3 font-medium">Members</th>
-          <th className="px-4 py-3 text-right font-medium">Actions</th>
+        <tr className="border-b border-zinc-200/70 text-left text-xs uppercase tracking-wider text-zinc-400 dark:border-zinc-800/70">
+          <th scope="col" className="px-4 py-3 font-medium">Organization</th>
+          <th scope="col" className="px-4 py-3 font-medium">Members</th>
+          <th scope="col" className="px-4 py-3 text-right font-medium">Actions</th>
         </tr>
       </thead>
       <tbody>
         {orgs.map((org) => (
           <tr
             key={org.id}
-            className="border-b border-zinc-100 transition-colors last:border-0 hover:bg-zinc-50/70 dark:border-zinc-800/50/30/50 dark:hover:bg-zinc-800/50"
+            className="border-b border-zinc-100 transition-colors last:border-0 hover:bg-zinc-50/70 dark:border-zinc-800/50 dark:hover:bg-zinc-800/50"
           >
             <td className="px-4 py-3.5">
               <p className="font-medium">{org.name}</p>
@@ -283,6 +319,8 @@ function OrgActionMenu({
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
+        role="menu"
+        aria-label={`Actions for ${org.name}`}
         className="fixed z-50 w-56 rounded-xl border border-zinc-200/80 bg-white p-1.5 text-left shadow-xl dark:border-zinc-700 dark:bg-zinc-800 origin-top-right animate-in drop-in duration-200 ease-out-soft"
         style={{ top: pos.top, left: pos.left }}
       >
@@ -293,11 +331,13 @@ function OrgActionMenu({
         ].map(({ label, icon: Icon, action }) => (
           <button
             key={label}
+            type="button"
+            role="menuitem"
             onClick={() => {
               onClose();
               action();
             }}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer/70"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
           >
             <Icon className="size-4 text-zinc-400" />
             {label}
@@ -311,18 +351,29 @@ function OrgActionMenu({
 
 function CredsReveal({ email, password }: { email: string; password: string }) {
   const [copied, setCopied] = useState<string | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { error: toastError } = useToastHelpers();
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    []
+  );
+
   const copy = async (value: string, key: string) => {
     try {
       await navigator.clipboard.writeText(value);
       setCopied(key);
-      setTimeout(() => setCopied(null), 1500);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(null), 1500);
     } catch {
-      // clipboard refused
+      toastError("Could not copy", "Copy it manually instead.");
     }
   };
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3/50 dark:bg-zinc-800/50">
+      <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">Email</p>
           <p className="mt-0.5 break-all text-sm font-medium">{email}</p>
@@ -331,7 +382,7 @@ function CredsReveal({ email, password }: { email: string; password: string }) {
           {copied === "email" ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4 text-zinc-400" />}
         </Button>
       </div>
-      <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3/50 dark:bg-zinc-800/50">
+      <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">Temporary password</p>
           <p className="mt-0.5 break-all font-mono text-sm font-medium">{password}</p>
@@ -364,7 +415,7 @@ function DetailDialog({ org, onClose }: { org: OrganizationRow | null; onClose: 
               ["Support email", org.supportEmail],
               ["Members", String(org.memberCount)],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-xl bg-zinc-50 px-4 py-3/50 dark:bg-zinc-800/50">
+              <div key={label} className="rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50">
                 <dt className="text-xs font-medium uppercase tracking-wider text-zinc-400">{label}</dt>
                 <dd className="mt-1 break-all text-sm font-medium">{value}</dd>
               </div>
@@ -385,25 +436,18 @@ function EditDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [supportEmail, setSupportEmail] = useState("");
+  // Keyed by org id at the call site, so initial state from props is fresh.
+  const [name, setName] = useState(org?.name ?? "");
+  const [supportEmail, setSupportEmail] = useState(org?.supportEmail ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (org) {
-      setName(org.name);
-      setSupportEmail(org.supportEmail);
-      setError(null);
-    }
-  }, [org]);
 
   const submit = async () => {
     if (!org) return;
     setSaving(true);
     setError(null);
     try {
-      await apiFetch(`/organization/${org.id}`, {
+      await apiFetch(`/organization/${encodeURIComponent(org.id)}`, {
         method: "PATCH",
         body: JSON.stringify({ name, supportEmail }),
       });
@@ -425,26 +469,32 @@ function EditDialog({
             <DialogDescription>Update the organization&apos;s details.</DialogDescription>
           </DialogHeader>
           <DialogClose onClose={onClose} />
-          <div className="space-y-4">
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!saving) void submit();
+            }}
+          >
             <div className="space-y-1.5">
               <Label htmlFor="eo-name">Organization name</Label>
-              <Input id="eo-name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input id="eo-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="organization" required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="eo-email">Support email</Label>
-              <Input id="eo-email" type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} />
+              <Input id="eo-email" type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} autoComplete="email" required />
             </div>
             {error && (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
+              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
             )}
             <div className="flex justify-end gap-2 pt-1">
-              <Button variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
-              <Button onClick={submit} disabled={!name.trim() || !supportEmail.trim() || saving} className="cursor-pointer disabled:cursor-not-allowed">
+              <Button type="button" variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
+              <Button type="submit" disabled={!name.trim() || !supportEmail.trim() || saving} className="cursor-pointer disabled:cursor-not-allowed">
                 {saving && <Loader2 className="size-4 animate-spin" />}
                 {saving ? "Saving…" : "Save changes"}
               </Button>
             </div>
-          </div>
+          </form>
         </>
       )}
     </Dialog>
@@ -456,14 +506,7 @@ function ResetCredsDialog({ org, onClose }: { org: OrganizationRow | null; onClo
   const [creds, setCreds] = useState<{ email: string; temporaryPassword: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
-
-  useEffect(() => {
-    if (org) {
-      setConfirming(true);
-      setCreds(null);
-      setError(null);
-    }
-  }, [org]);
+  // Keyed by org id at the call site: state above starts fresh per org.
 
   const reset = async () => {
     if (!org) return;
@@ -471,7 +514,7 @@ function ResetCredsDialog({ org, onClose }: { org: OrganizationRow | null; onClo
     setError(null);
     try {
       const res = await apiFetch<{ email: string; temporaryPassword: string }>(
-        `/organization/${org.id}/reset-org-admin-credentials`,
+        `/organization/${encodeURIComponent(org.id)}/reset-org-admin-credentials`,
         { method: "POST" }
       );
       setCreds(res);
@@ -501,8 +544,13 @@ function ResetCredsDialog({ org, onClose }: { org: OrganizationRow | null; onClo
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                 This replaces the existing password. There is no undo.
               </p>
+              {error && (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+                  {error}
+                </p>
+              )}
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
+                <Button type="button" variant="outline" disabled={working} onClick={onClose} className="cursor-pointer disabled:cursor-not-allowed">Cancel</Button>
                 <Button onClick={reset} disabled={working} className="cursor-pointer disabled:cursor-not-allowed">
                   {working && <Loader2 className="size-4 animate-spin" />}
                   {working ? "Resetting…" : "Reset credentials"}
@@ -512,7 +560,7 @@ function ResetCredsDialog({ org, onClose }: { org: OrganizationRow | null; onClo
           ) : creds ? (
             <CredsReveal email={creds.email} password={creds.temporaryPassword} />
           ) : (
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>
           )}
         </>
       )}
@@ -535,15 +583,7 @@ function CreateOrgDialog({
   const [submitting, setSubmitting] = useState(false);
   const [creds, setCreds] = useState<{ email: string; temporaryPassword: string } | null>(null);
 
-  useEffect(() => {
-    if (open) {
-      setName("");
-      setSupportEmail("");
-      setError(null);
-      setSubmitting(false);
-      setCreds(null);
-    }
-  }, [open]);
+  // Keyed by open state at the call site: remounts fresh each time it opens.
 
   const submit = async () => {
     setSubmitting(true);
@@ -587,27 +627,33 @@ function CreateOrgDialog({
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!submitting) void submit();
+          }}
+        >
           <div className="space-y-1.5">
             <Label htmlFor="co-name">Organization name</Label>
-            <Input id="co-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Corp" />
+            <Input id="co-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Corp" autoComplete="organization" required />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="co-email">Support email</Label>
-            <Input id="co-email" type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="support@acme.com" />
+            <Input id="co-email" type="email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} placeholder="support@acme.com" autoComplete="email" required />
             <p className="text-xs text-zinc-400">This becomes the organization super admin&apos;s login email.</p>
           </div>
           {error && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
           )}
           <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
-            <Button onClick={submit} disabled={!name.trim() || !supportEmail.trim() || submitting} className="cursor-pointer disabled:cursor-not-allowed">
+            <Button type="button" variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
+            <Button type="submit" disabled={!name.trim() || !supportEmail.trim() || submitting} className="cursor-pointer disabled:cursor-not-allowed">
               {submitting && <Loader2 className="size-4 animate-spin" />}
               {submitting ? "Creating…" : "Create organization"}
             </Button>
           </div>
-        </div>
+        </form>
       )}
     </Dialog>
   );

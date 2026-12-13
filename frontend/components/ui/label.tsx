@@ -1,10 +1,12 @@
-"use client";
-
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-const Label = React.forwardRef<HTMLLabelElement, React.ComponentProps<"label">>(
-  ({ className, ...props }, ref) => (
+export function Label({
+  className,
+  ref,
+  ...props
+}: React.ComponentProps<"label"> & { ref?: React.Ref<HTMLLabelElement> }) {
+  return (
     <label
       ref={ref}
       className={cn(
@@ -13,8 +15,5 @@ const Label = React.forwardRef<HTMLLabelElement, React.ComponentProps<"label">>(
       )}
       {...props}
     />
-  )
-);
-Label.displayName = "Label";
-
-export { Label };
+  );
+}

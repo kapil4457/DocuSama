@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, MessageSquare, Plus, Globe, Trash2 } from "lucide-react";
@@ -38,6 +38,22 @@ export default function ChatPage() {
     setDeleteTarget(null);
   };
 
+  const loadList = useCallback(
+    () =>
+      listConversations()
+        .then((res) => {
+          setConversations(res.conversations);
+          setError(null);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to load conversations");
+          // Unblock the spinner gate below so the error can actually render.
+          setConversations([]);
+        })
+        .finally(() => setLoading(false)),
+    []
+  );
+
   useEffect(() => {
     if (!ready) return; // wait for localStorage hydration before guarding
     if (!user) {
@@ -49,11 +65,8 @@ export default function ChatPage() {
       router.replace("/");
       return;
     }
-    listConversations()
-      .then((res) => setConversations(res.conversations))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load conversations"))
-      .finally(() => setLoading(false));
-  }, [user, ready, router]);
+    void loadList();
+  }, [user, ready, router, loadList]);
 
   if (!ready || loading || conversations === null) {
     return (
@@ -64,8 +77,8 @@ export default function ChatPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 animate-in fade-in duration-300 px-4 py-8">
-      <div className="mb-6 flex items-center justify-between">
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
             Conversations
@@ -81,12 +94,26 @@ export default function ChatPage() {
       </div>
 
       {error && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
-          {error}
-        </p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 px-3 py-2 dark:bg-red-950/40">
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {error}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setLoading(true);
+              void loadList();
+            }}
+            disabled={loading}
+            className="cursor-pointer disabled:cursor-not-allowed"
+          >
+            Try again
+          </Button>
+        </div>
       )}
 
-      {conversations.length === 0 ? (
+      {conversations.length === 0 && error ? null : conversations.length === 0 ? (
         <div className="mt-16 flex flex-col items-center gap-3 text-center">
           <MessageSquare className="size-10 text-zinc-300 dark:text-zinc-700" />
           <p className="text-sm text-zinc-500">
@@ -98,8 +125,8 @@ export default function ChatPage() {
           {conversations.map((c) => (
             <li key={c.id} className="relative">
               <Link
-                href={`/chat/${c.id}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 pr-12 transition-colors animate-in rise-in-sm duration-300 ease-out-soft hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:border-zinc-700 dark:hover:bg-zinc-800/50 dark:hover:border-zinc-600"
+                href={`/chat/${encodeURIComponent(c.id)}`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 pr-12 transition-colors animate-in rise-in-sm duration-300 ease-out-soft hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:hover:bg-zinc-800/50"
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
@@ -159,7 +186,7 @@ function NewConversationModal({
   onOpenChange: (v: boolean) => void;
 }) {
   const router = useRouter();
-  const { success, error: toastError } = useToastHelpers();
+  const { success } = useToastHelpers();
   const [title, setTitle] = useState("");
   const [scope, setScope] = useState<"global" | "workspace">("global");
   const [workspaces, setWorkspaces] = useState<WorkspaceRow[]>([]);
@@ -167,13 +194,19 @@ function NewConversationModal({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [workspacesFailed, setWorkspacesFailed] = useState(false);
+
   useEffect(() => {
+    if (!open) return;
     // Fetch workspaces for the scope selector. State resets are handled by
     // remounting this modal via `key` when it opens.
     apiFetch<{ workspaces: WorkspaceRow[] }>("/workspace/list?page=1&pageSize=100")
       .then((res) => setWorkspaces(res.workspaces))
-      .catch(() => setWorkspaces([]));
-  }, []);
+      .catch(() => {
+        setWorkspaces([]);
+        setWorkspacesFailed(true);
+      });
+  }, [open]);
 
   const handleCreate = async () => {
     setCreating(true);
@@ -187,9 +220,7 @@ function NewConversationModal({
       success("Conversation created", "");
       router.push(`/chat/${res.conversation.id}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to create conversation";
-      setError(msg);
-      toastError("Failed", msg);
+      setError(err instanceof Error ? err.message : "Failed to create conversation");
     } finally {
       setCreating(false);
     }
@@ -217,8 +248,8 @@ function NewConversationModal({
           />
         </div>
         <div className="space-y-1.5">
-          <Label>Document scope</Label>
-          <div className="grid grid-cols-2 gap-2">
+          <Label id="convo-scope-label">Document scope</Label>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="convo-scope-label">
             <ScopeOption
               selected={scope === "global"}
               onClick={() => setScope("global")}
@@ -242,7 +273,7 @@ function NewConversationModal({
               id="convo-scope"
               value={workspaceId}
               onChange={(e) => setWorkspaceId(e.target.value)}
-              className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 dark:border-zinc-700"
+              className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50"
             >
               <option value="">Select a workspace…</option>
               {workspaces.map((w) => (
@@ -251,8 +282,13 @@ function NewConversationModal({
                 </option>
               ))}
             </select>
-            {scope === "workspace" && !workspaceId && (
-              <p className="text-xs text-zinc-400">Select a workspace to continue.</p>
+            {workspacesFailed ? (
+              <p className="text-xs text-red-600 dark:text-red-400">
+                Couldn&apos;t load your workspaces — close and reopen this dialog to retry.
+              </p>
+            ) : (
+              scope === "workspace" &&
+              !workspaceId && <p className="text-xs text-zinc-400">Select a workspace to continue.</p>
             )}
           </div>
         )}
@@ -288,7 +324,7 @@ function DeleteConversationModal({
   onClose: () => void;
   onDeleted: (id: string) => void;
 }) {
-  const { success, error: toastError } = useToastHelpers();
+  const { success } = useToastHelpers();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -301,9 +337,7 @@ function DeleteConversationModal({
       success("Conversation deleted", res.message);
       onDeleted(conversation.id);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to delete conversation";
-      setError(msg);
-      toastError("Failed", msg);
+      setError(err instanceof Error ? err.message : "Failed to delete conversation");
     } finally {
       setDeleting(false);
     }
@@ -359,11 +393,12 @@ function ScopeOption({
   return (
     <button
       type="button"
+      aria-pressed={selected}
       onClick={onClick}
-      className={`flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors ${
+      className={`flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30 ${
         selected
           ? "border-zinc-950 bg-zinc-50 dark:border-zinc-100/60 dark:bg-zinc-800/50"
-          : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800/40/50 dark:border-zinc-700 dark:hover:bg-zinc-800/50"
+          : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800/40 dark:hover:bg-zinc-800/50"
       }`}
     >
       <span className="flex items-center gap-2 text-sm font-medium text-zinc-950 dark:text-zinc-50">

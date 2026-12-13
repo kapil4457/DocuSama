@@ -97,11 +97,11 @@ export function fetchMyAiCredits(period?: string): Promise<AiCreditMe> {
 
 export function fetchOrgCreditSummary(orgId: string, period?: string): Promise<AiCreditOrgSummary> {
   const qs = period ? `?period=${encodeURIComponent(period)}` : "";
-  return apiFetch<AiCreditOrgSummary>(`/organization/${orgId}/ai-credits${qs}`);
+  return apiFetch<AiCreditOrgSummary>(`/organization/${encodeURIComponent(orgId)}/ai-credits${qs}`);
 }
 
 export function fetchOrgSpendTimeseries(orgId: string, months = 6): Promise<{ months: MonthlySpendPoint[] }> {
-  return apiFetch(`/organization/${orgId}/ai-credits/timeseries?months=${months}`);
+  return apiFetch(`/organization/${encodeURIComponent(orgId)}/ai-credits/timeseries?months=${months}`);
 }
 
 export function fetchMySpendTimeseries(months = 6): Promise<{ months: UserSpendPoint[] }> {
@@ -114,7 +114,7 @@ export function setAiCreditAllocation(
   monthlyDollars: number,
   note?: string,
 ): Promise<{ userId: string; monthlyDollars: number }> {
-  return apiFetch(`/organization/${orgId}/ai-credits/${userId}`, {
+  return apiFetch(`/organization/${encodeURIComponent(orgId)}/ai-credits/${encodeURIComponent(userId)}`, {
     method: "PUT",
     body: JSON.stringify({ monthlyDollars, note }),
   });
@@ -134,5 +134,5 @@ export interface AllocationHistoryEntry {
 }
 
 export function fetchAllocationHistory(orgId: string, userId: string): Promise<{ userId: string; entries: AllocationHistoryEntry[] }> {
-  return apiFetch(`/organization/${orgId}/ai-credits/${userId}/history`);
+  return apiFetch(`/organization/${encodeURIComponent(orgId)}/ai-credits/${encodeURIComponent(userId)}/history`);
 }
