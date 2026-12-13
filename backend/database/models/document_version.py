@@ -59,6 +59,14 @@ class DocumentVersion(Base, AuditMixin):
     idempotency_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True, index=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
+    # Security-check tracking — written by the document_service worker
+    # (crash recovery + lease fencing). Kept in sync with
+    # document_service/models/document.py; the worker's init_db also adds
+    # these columns idempotently on existing deployments.
+    security_claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    security_lease_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    security_worker_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+
     # Ingestion tracking fields
     ingestion_attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     ingestion_worker_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
