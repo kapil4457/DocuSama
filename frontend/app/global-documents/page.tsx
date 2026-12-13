@@ -236,7 +236,10 @@ function DeleteDialog({
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const deletingRef = useRef(false);
   const remove = async () => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     setError(null);
     try {
@@ -245,12 +248,16 @@ function DeleteDialog({
       onClose(); // Ensure dialog closes on success
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to delete document";
-      setError(msg);
-      // Auto-close on "not found" errors to prevent stuck dialogs
-      if (msg.toLowerCase().includes("not found") || msg.toLowerCase().includes("404")) {
+      if (msg.toLowerCase().includes("not found") || msg.includes("404")) {
+        // Already gone (concurrent delete / double-fire): treat as success
+        // and refresh the list so no ghost row remains.
+        onDeleted();
         onClose();
+      } else {
+        setError(msg);
       }
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
@@ -294,7 +301,10 @@ function DeleteVersionDialog({
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const deletingRef = useRef(false);
   const remove = async () => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     setError(null);
     try {
@@ -303,12 +313,16 @@ function DeleteVersionDialog({
       onClose(); // Ensure dialog closes on success
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to delete version";
-      setError(msg);
-      // Auto-close on "not found" errors to prevent stuck dialogs
-      if (msg.toLowerCase().includes("not found") || msg.toLowerCase().includes("404")) {
+      if (msg.toLowerCase().includes("not found") || msg.includes("404")) {
+        // Already gone (concurrent delete / double-fire): treat as success
+        // and refresh the list so no ghost row remains.
+        onDeleted();
         onClose();
+      } else {
+        setError(msg);
       }
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };

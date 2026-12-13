@@ -49,10 +49,29 @@ export async function uploadDocument(
     const end = Math.min(part.partNumber * chunkSize, file.size);
     const chunk = file.slice(start, end);
     hasher.update(await chunk.arrayBuffer());
-    const res = await fetch(part.url, { method: "PUT", body: chunk });
-    if (!res.ok) throw new Error(`Part ${part.partNumber} upload failed (${res.status})`);
-    const etag = res.headers.get("ETag");
-    if (!etag) throw new Error(`Part ${part.partNumber} upload returned no ETag`);
+    // R2 answers transient faults (e.g. 503 ServiceUnavailable, error
+    // 10043) under load — retry the part with exponential backoff.
+    let res: Response | null = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        res = await fetch(part.url, { method: "PUT", body: chunk });
+      } catch {
+        res = null; // network error — retryable, like a 5xx
+      }
+      if (res?.ok) break;
+      const retryable = res === null || res.status >= 500;
+      if (!retryable || attempt === 3) break;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+    if (!res?.ok) {
+      throw new Error(
+        `Part ${part.partNumber} upload failed (${res ? `${res.status} ${res.statusText}`.trim() : "network error"})`
+      );
+    }
+    // The ETag response header is only readable by JS when the bucket CORS
+    // policy exposes it; when it isn't, send "" and the backend resolves
+    // the authoritative ETag server-side via ListParts at completion.
+    const etag = res.headers.get("ETag") ?? "";
     parts.push({ partNumber: part.partNumber, etag });
   }
 

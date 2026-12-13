@@ -265,12 +265,59 @@ def delete_object(object_key: str) -> None:
         raise
 
 
+def _list_part_etags(object_key: str, upload_id: str) -> dict:
+    """Authoritative part ETags from R2 itself (ListParts pagination).
+
+    Browser uploads cannot always read the UploadPart ETag response
+    header (it is only visible to JS when the bucket CORS policy exposes
+    it), so completion resolves ETags server-side and treats client-sent
+    values as a fallback.
+    """
+    etags: dict = {}
+    marker = None
+    while True:
+        kwargs = {"Bucket": BUCKET_NAME, "Key": object_key, "UploadId": upload_id}
+        if marker is not None:
+            kwargs["PartNumberMarker"] = marker
+        resp = _client().list_parts(**kwargs)
+        for part in resp.get("Parts", []):
+            etags[part["PartNumber"]] = part["ETag"]
+        if not resp.get("IsTruncated"):
+            break
+        marker = resp.get("NextPartNumberMarker")
+        if marker is None:
+            break
+    return etags
+
+
 def finish_upload(object_key: str, upload_id: str, uploaded_parts: list) -> dict:
     if not uploaded_parts:
         abort_upload(object_key, upload_id)
         raise ValueError("No uploaded parts provided")
 
     sorted_parts = sorted(uploaded_parts, key=lambda part: part["PartNumber"])
+
+    # Resolve ETags authoritatively via ListParts; client-sent ETags are
+    # only a fallback (browsers may be unable to read the UploadPart ETag
+    # response header when bucket CORS does not expose it).
+    try:
+        server_etags = _list_part_etags(object_key, upload_id)
+    except ClientError:
+        logger.warning(
+            "ListParts failed; falling back to client-sent ETags",
+            extra={"extra_data": {"objectKey": object_key, "uploadId": upload_id}},
+            exc_info=True,
+        )
+        server_etags = {}
+    merged_parts = []
+    for part in sorted_parts:
+        part_number = part["PartNumber"]
+        etag = server_etags.get(part_number) or part.get("ETag") or ""
+        if not etag:
+            abort_upload(object_key, upload_id)
+            raise ValueError(f"Missing ETag for part {part_number}")
+        merged_parts.append({"PartNumber": part_number, "ETag": etag})
+    sorted_parts = merged_parts
 
     try:
         result = _client().complete_multipart_upload(

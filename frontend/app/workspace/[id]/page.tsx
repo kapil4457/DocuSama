@@ -1171,6 +1171,7 @@ function DocumentsPanel({
   const [confirmDocId, setConfirmDocId] = useState<string | null>(null);
   const [confirmVersionId, setConfirmVersionId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const [downloadingVersionId, setDownloadingVersionId] = useState<string | null>(null);
   const [detailVersion, setDetailVersion] = useState<DocVersion | null>(null);
   const PAGE_SIZE = 8;
@@ -1211,6 +1212,8 @@ function DocumentsPanel({
   if (!open) return null;
 
   const deleteDocument = async (documentId: string) => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await apiFetch(`/document/${encodeURIComponent(documentId)}`, { method: "DELETE" });
@@ -1226,13 +1229,25 @@ function DocumentsPanel({
       }
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete document");
+      const msg = err instanceof Error ? err.message : "Failed to delete document";
+      if (msg.toLowerCase().includes("not found") || msg.includes("404")) {
+        // Already gone (concurrent delete / double-fire): refresh as success.
+        setConfirmDocId(null);
+        setLoading(true);
+        await load(page);
+        onChanged();
+      } else {
+        setError(msg);
+      }
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
 
   const deleteVersion = async (documentId: string, versionId: string) => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await apiFetch(`/document/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`, { method: "DELETE" });
@@ -1240,8 +1255,16 @@ function DocumentsPanel({
       await load(page);
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete version");
+      const msg = err instanceof Error ? err.message : "Failed to delete version";
+      if (msg.toLowerCase().includes("not found") || msg.includes("404")) {
+        setConfirmVersionId(null);
+        await load(page);
+        onChanged();
+      } else {
+        setError(msg);
+      }
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
