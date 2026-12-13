@@ -1,0 +1,621 @@
+﻿journal_id,posting_date,account_code,account_name,debit,credit,cost_center,entity,source_document,description,prepared_by,approved_by
+JE-2026-0143,2026-01-05,6200,Marketing Programs,37048.00,0.00,CC-420,Asterline US Inc.,SRC-82931,Campaign spend — brand refresh,d.kovalski,Controller
+JE-2026-0143,2026-01-05,2000,Accounts Payable — Trade,0.00,37048.00,CC-420,Asterline US Inc.,SRC-25785,Campaign spend — brand refresh,d.kovalski,Controller
+JE-2026-0150,2026-01-05,1500,Computer Equipment — Net,83595.00,0.00,CC-410,Asterline US Inc.,SRC-96764,Laptop refresh tranche — Quartz Data Quality Labs,m.diallo,Corp. Controller (delegate)
+JE-2026-0150,2026-01-05,2000,Accounts Payable — Trade,0.00,83595.00,CC-410,Asterline US Inc.,SRC-34027,Laptop refresh tranche — Quartz Data Quality Labs,m.diallo,Corp. Controller (delegate)
+JE-2026-0276,2026-01-05,6010,Payroll Taxes and Benefits,77114.00,0.00,CC-100,Asterline US Inc.,SRC-69054,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0276,2026-01-05,2110,Payroll Taxes Payable,0.00,77114.00,CC-100,Asterline US Inc.,SRC-94936,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0068,2026-01-06,6200,Marketing Programs,39290.00,0.00,CC-200,Asterline US Inc.,SRC-66365,Campaign spend — brand refresh,s.marino,Corp. Controller (delegate)
+JE-2026-0068,2026-01-06,2000,Accounts Payable — Trade,0.00,39290.00,CC-200,Asterline US Inc.,SRC-92163,Campaign spend — brand refresh,s.marino,Corp. Controller (delegate)
+JE-2026-0120,2026-01-06,1500,Computer Equipment — Net,30686.00,0.00,CC-410,Asterline US Inc.,SRC-34033,Laptop refresh tranche — Quartz Data Quality Labs,s.marino,Controller
+JE-2026-0120,2026-01-06,2000,Accounts Payable — Trade,0.00,30686.00,CC-410,Asterline US Inc.,SRC-64987,Laptop refresh tranche — Quartz Data Quality Labs,s.marino,Controller
+JE-2026-0139,2026-01-06,5010,Cost of Revenue — OCR and Vision,88794.00,0.00,CC-100,Asterline US Inc.,SRC-65807,OCR/vision provider consumption — North Pier Boathouse Events,s.marino,Controller
+JE-2026-0139,2026-01-06,2000,Accounts Payable — Trade,0.00,88794.00,CC-100,Asterline US Inc.,SRC-18883,OCR/vision provider consumption — North Pier Boathouse Events,s.marino,Controller
+JE-2026-0213,2026-01-06,5000,Cost of Revenue — Cloud Hosting,68506.00,0.00,CC-550,Asterline US Inc.,SRC-78667,Cloud hosting accrual (provider invoice est.),s.marino,Controller
+JE-2026-0213,2026-01-06,2000,Accounts Payable — Trade,0.00,68506.00,CC-550,Asterline US Inc.,SRC-71382,Cloud hosting accrual (provider invoice est.),s.marino,Controller
+JE-2026-0260,2026-01-06,6000,Salaries and Wages,312654.00,0.00,CC-240,Asterline US Inc.,SRC-39717,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0260,2026-01-06,2100,Accrued Payroll and Benefits,0.00,312654.00,CC-240,Asterline US Inc.,SRC-42927,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0289,2026-01-06,5010,Cost of Revenue — OCR and Vision,26096.00,0.00,CC-510,Asterline US Inc.,SRC-27863,OCR/vision provider consumption — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0289,2026-01-06,2000,Accounts Payable — Trade,0.00,26096.00,CC-510,Asterline US Inc.,SRC-14812,OCR/vision provider consumption — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0006,2026-01-07,6010,Payroll Taxes and Benefits,19964.00,0.00,CC-540,Asterline US Inc.,SRC-60340,Employer taxes and benefits accrual,m.diallo,Corp. Controller (delegate)
+JE-2026-0006,2026-01-07,2110,Payroll Taxes Payable,0.00,19964.00,CC-540,Asterline US Inc.,SRC-89076,Employer taxes and benefits accrual,m.diallo,Corp. Controller (delegate)
+JE-2026-0100,2026-01-08,2200,Deferred Revenue — Subscriptions,4090.00,0.00,CC-410,Asterline US Inc.,SRC-20225,Monthly deferred revenue release,s.marino,Controller
+JE-2026-0100,2026-01-08,4000,Subscription Revenue,0.00,4090.00,CC-410,Asterline US Inc.,SRC-66590,Monthly deferred revenue release,s.marino,Controller
+JE-2026-0131,2026-01-08,1100,Accounts Receivable — Trade,16189.00,0.00,CC-540,Asterline US Inc.,SRC-70258,Annual plan invoice — Cedarbrook Logistics,s.marino,Controller
+JE-2026-0131,2026-01-08,4000,Subscription Revenue,0.00,16189.00,CC-540,Asterline US Inc.,SRC-73184,Annual plan invoice — Cedarbrook Logistics,s.marino,Controller
+JE-2026-0224,2026-01-08,6500,Professional Fees — Legal and Audit,79929.00,0.00,CC-520,Asterline US Inc.,SRC-11991,Legal/audit fees — Bluefin Analytics Consulting,d.kovalski,Controller
+JE-2026-0224,2026-01-08,2000,Accounts Payable — Trade,0.00,79929.00,CC-520,Asterline US Inc.,SRC-14418,Legal/audit fees — Bluefin Analytics Consulting,d.kovalski,Controller
+JE-2026-0280,2026-01-08,2200,Deferred Revenue — Subscriptions,49612.00,0.00,CC-530,Asterline US Inc.,SRC-37641,Monthly deferred revenue release,s.marino,Corp. Controller (delegate)
+JE-2026-0280,2026-01-08,4000,Subscription Revenue,0.00,49612.00,CC-530,Asterline US Inc.,SRC-61461,Monthly deferred revenue release,s.marino,Corp. Controller (delegate)
+JE-2026-0283,2026-01-08,6600,Facilities and Rent,93608.00,0.00,CC-100,Asterline US Inc.,SRC-12884,Hub rent — Toronto Hub,m.diallo,Corp. Controller (delegate)
+JE-2026-0283,2026-01-08,2000,Accounts Payable — Trade,0.00,93608.00,CC-100,Asterline US Inc.,SRC-70759,Hub rent — Toronto Hub,m.diallo,Corp. Controller (delegate)
+JE-2026-0296,2026-01-08,1100,Accounts Receivable — Trade,4100.00,0.00,CC-430,Asterline US Inc.,SRC-26778,Annual plan invoice — Juniper School District 12,s.marino,Controller
+JE-2026-0296,2026-01-08,4000,Subscription Revenue,0.00,4100.00,CC-430,Asterline US Inc.,SRC-93336,Annual plan invoice — Juniper School District 12,s.marino,Controller
+JE-2026-0212,2026-01-09,4010,Usage Revenue — Pages and Queries,44758.00,0.00,CC-310,Asterline US Inc.,SRC-67434,Metered usage true-up — Prairie Grain Exporters,m.diallo,Controller
+JE-2026-0212,2026-01-09,1100,Accounts Receivable — Trade,0.00,44758.00,CC-310,Asterline US Inc.,SRC-38082,Metered usage true-up — Prairie Grain Exporters,m.diallo,Controller
+JE-2026-0030,2026-01-11,1500,Computer Equipment — Net,74839.00,0.00,CC-310,Asterline US Inc.,SRC-84677,Laptop refresh tranche — Clearwater Insurance Brokers,r.abramson,Corp. Controller (delegate)
+JE-2026-0030,2026-01-11,2000,Accounts Payable — Trade,0.00,74839.00,CC-310,Asterline US Inc.,SRC-13470,Laptop refresh tranche — Clearwater Insurance Brokers,r.abramson,Corp. Controller (delegate)
+JE-2026-0031,2026-01-11,4000,Subscription Revenue,30181.00,0.00,CC-320,Asterline US Inc.,SRC-67023,Monthly subscription billing — Fernwood Hospitality Group,r.abramson,Corp. Controller (delegate)
+JE-2026-0031,2026-01-11,1020,Money Market Sweep,0.00,30181.00,CC-320,Asterline US Inc.,SRC-50778,Monthly subscription billing — Fernwood Hospitality Group,r.abramson,Corp. Controller (delegate)
+JE-2026-0125,2026-01-11,6000,Salaries and Wages,351070.00,0.00,CC-400,Asterline US Inc.,SRC-43605,Semi-monthly payroll accrual,r.abramson,Controller
+JE-2026-0125,2026-01-11,2100,Accrued Payroll and Benefits,0.00,351070.00,CC-400,Asterline US Inc.,SRC-68069,Semi-monthly payroll accrual,r.abramson,Controller
+JE-2026-0199,2026-01-11,5010,Cost of Revenue — OCR and Vision,90131.00,0.00,CC-500,Asterline US Inc.,SRC-74856,OCR/vision provider consumption — Northbridge Telecom,m.diallo,Controller
+JE-2026-0199,2026-01-11,2000,Accounts Payable — Trade,0.00,90131.00,CC-500,Asterline US Inc.,SRC-81865,OCR/vision provider consumption — Northbridge Telecom,m.diallo,Controller
+JE-2026-0243,2026-01-11,5000,Cost of Revenue — Cloud Hosting,13180.00,0.00,CC-300,Asterline US Inc.,SRC-41118,Cloud hosting accrual (provider invoice est.),s.marino,Corp. Controller (delegate)
+JE-2026-0243,2026-01-11,2000,Accounts Payable — Trade,0.00,13180.00,CC-300,Asterline US Inc.,SRC-97446,Cloud hosting accrual (provider invoice est.),s.marino,Corp. Controller (delegate)
+JE-2026-0112,2026-01-12,6400,Software Subscriptions,60567.00,0.00,CC-200,Asterline US Inc.,SRC-97527,SaaS subscription — Marlin Mobile Device Management,d.kovalski,Controller
+JE-2026-0112,2026-01-12,2000,Accounts Payable — Trade,0.00,60567.00,CC-200,Asterline US Inc.,SRC-85967,SaaS subscription — Marlin Mobile Device Management,d.kovalski,Controller
+JE-2026-0132,2026-01-12,6900,Bad Debt Expense,5729.00,0.00,CC-430,Asterline US Inc.,SRC-20108,Allowance provision (0.4% revenue policy),r.abramson,Corp. Controller (delegate)
+JE-2026-0132,2026-01-12,1110,Allowance for Doubtful Accounts,0.00,5729.00,CC-430,Asterline US Inc.,SRC-79899,Allowance provision (0.4% revenue policy),r.abramson,Corp. Controller (delegate)
+JE-2026-0238,2026-01-12,6600,Facilities and Rent,63678.00,0.00,CC-120,Asterline US Inc.,SRC-33798,Hub rent — Toronto Hub,m.diallo,Controller
+JE-2026-0238,2026-01-12,2000,Accounts Payable — Trade,0.00,63678.00,CC-120,Asterline US Inc.,SRC-41768,Hub rent — Toronto Hub,m.diallo,Controller
+JE-2026-0308,2026-01-12,6200,Marketing Programs,13699.00,0.00,CC-110,Asterline US Inc.,SRC-52931,Campaign spend — events,r.abramson,Corp. Controller (delegate)
+JE-2026-0308,2026-01-12,2000,Accounts Payable — Trade,0.00,13699.00,CC-110,Asterline US Inc.,SRC-38110,Campaign spend — events,r.abramson,Corp. Controller (delegate)
+JE-2026-0091,2026-01-13,4000,Subscription Revenue,37192.00,0.00,CC-410,Asterline US Inc.,SRC-21534,Monthly subscription billing — Hartwell & Grey LLP,s.marino,Corp. Controller (delegate)
+JE-2026-0091,2026-01-13,1020,Money Market Sweep,0.00,37192.00,CC-410,Asterline US Inc.,SRC-16636,Monthly subscription billing — Hartwell & Grey LLP,s.marino,Corp. Controller (delegate)
+JE-2026-0159,2026-01-13,6300,Travel and Entertainment,62929.00,0.00,CC-530,Asterline US Inc.,SRC-55038,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0159,2026-01-13,1020,Money Market Sweep,0.00,62929.00,CC-530,Asterline US Inc.,SRC-82574,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0231,2026-01-13,6010,Payroll Taxes and Benefits,4037.00,0.00,CC-250,Asterline US Inc.,SRC-90228,Employer taxes and benefits accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0231,2026-01-13,2110,Payroll Taxes Payable,0.00,4037.00,CC-250,Asterline US Inc.,SRC-50671,Employer taxes and benefits accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0017,2026-01-14,4010,Usage Revenue — Pages and Queries,52092.00,0.00,CC-430,Asterline US Inc.,SRC-49534,Metered usage true-up — Fernwood Hospitality Group,m.diallo,Corp. Controller (delegate)
+JE-2026-0017,2026-01-14,1100,Accounts Receivable — Trade,0.00,52092.00,CC-430,Asterline US Inc.,SRC-96449,Metered usage true-up — Fernwood Hospitality Group,m.diallo,Corp. Controller (delegate)
+JE-2026-0265,2026-01-14,2200,Deferred Revenue — Subscriptions,2392.00,0.00,CC-120,Asterline US Inc.,SRC-12933,Monthly deferred revenue release,d.kovalski,Controller
+JE-2026-0265,2026-01-14,4000,Subscription Revenue,0.00,2392.00,CC-120,Asterline US Inc.,SRC-54241,Monthly deferred revenue release,d.kovalski,Controller
+JE-2026-0304,2026-01-14,5010,Cost of Revenue — OCR and Vision,29853.00,0.00,CC-240,Asterline US Inc.,SRC-32709,OCR/vision provider consumption — SilverScreen AV Rentals,r.abramson,Corp. Controller (delegate)
+JE-2026-0304,2026-01-14,2000,Accounts Payable — Trade,0.00,29853.00,CC-240,Asterline US Inc.,SRC-69742,OCR/vision provider consumption — SilverScreen AV Rentals,r.abramson,Corp. Controller (delegate)
+JE-2026-0073,2026-01-15,6600,Facilities and Rent,32137.00,0.00,CC-550,Asterline US Inc.,SRC-17112,Hub rent — Seattle HQ,r.abramson,Controller
+JE-2026-0073,2026-01-15,2000,Accounts Payable — Trade,0.00,32137.00,CC-550,Asterline US Inc.,SRC-99797,Hub rent — Seattle HQ,r.abramson,Controller
+JE-2026-0180,2026-01-15,1500,Computer Equipment — Net,30896.00,0.00,CC-560,Asterline US Inc.,SRC-71520,Laptop refresh tranche — Atlas Translation Services,d.kovalski,Controller
+JE-2026-0180,2026-01-15,2000,Accounts Payable — Trade,0.00,30896.00,CC-560,Asterline US Inc.,SRC-58248,Laptop refresh tranche — Atlas Translation Services,d.kovalski,Controller
+JE-2026-0282,2026-01-15,6900,Bad Debt Expense,30243.00,0.00,CC-230,Asterline US Inc.,SRC-17179,Allowance provision (0.4% revenue policy),d.kovalski,Controller
+JE-2026-0282,2026-01-15,1110,Allowance for Doubtful Accounts,0.00,30243.00,CC-230,Asterline US Inc.,SRC-41338,Allowance provision (0.4% revenue policy),d.kovalski,Controller
+JE-2026-0286,2026-01-15,4000,Subscription Revenue,85434.00,0.00,CC-240,Asterline US Inc.,SRC-42019,Monthly subscription billing — Prairie Grain Exporters,r.abramson,Controller
+JE-2026-0286,2026-01-15,1020,Money Market Sweep,0.00,85434.00,CC-240,Asterline US Inc.,SRC-72061,Monthly subscription billing — Prairie Grain Exporters,r.abramson,Controller
+JE-2026-0015,2026-01-16,1500,Computer Equipment — Net,59607.00,0.00,CC-100,Asterline US Inc.,SRC-72476,Laptop refresh tranche — Redwood Training Partners,s.marino,Controller
+JE-2026-0015,2026-01-16,2000,Accounts Payable — Trade,0.00,59607.00,CC-100,Asterline US Inc.,SRC-41310,Laptop refresh tranche — Redwood Training Partners,s.marino,Controller
+JE-2026-0096,2026-01-16,6010,Payroll Taxes and Benefits,40079.00,0.00,CC-520,Asterline US Inc.,SRC-46680,Employer taxes and benefits accrual,m.diallo,Corp. Controller (delegate)
+JE-2026-0096,2026-01-16,2110,Payroll Taxes Payable,0.00,40079.00,CC-520,Asterline US Inc.,SRC-55213,Employer taxes and benefits accrual,m.diallo,Corp. Controller (delegate)
+JE-2026-0111,2026-01-16,6010,Payroll Taxes and Benefits,77204.00,0.00,CC-400,Asterline US Inc.,SRC-33256,Employer taxes and benefits accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0111,2026-01-16,2110,Payroll Taxes Payable,0.00,77204.00,CC-400,Asterline US Inc.,SRC-57329,Employer taxes and benefits accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0119,2026-01-16,6500,Professional Fees — Legal and Audit,54719.00,0.00,CC-550,Asterline US Inc.,SRC-54047,Legal/audit fees — Willow Bend Landscaping,s.marino,Corp. Controller (delegate)
+JE-2026-0119,2026-01-16,2000,Accounts Payable — Trade,0.00,54719.00,CC-550,Asterline US Inc.,SRC-41466,Legal/audit fees — Willow Bend Landscaping,s.marino,Corp. Controller (delegate)
+JE-2026-0070,2026-01-17,2200,Deferred Revenue — Subscriptions,64973.00,0.00,CC-430,Asterline US Inc.,SRC-44739,Monthly deferred revenue release,m.diallo,Controller
+JE-2026-0070,2026-01-17,4000,Subscription Revenue,0.00,64973.00,CC-430,Asterline US Inc.,SRC-10422,Monthly deferred revenue release,m.diallo,Controller
+JE-2026-0142,2026-01-17,6400,Software Subscriptions,8285.00,0.00,CC-220,Asterline US Inc.,SRC-68451,SaaS subscription — Atlas Translation Services,r.abramson,Controller
+JE-2026-0142,2026-01-17,2000,Accounts Payable — Trade,0.00,8285.00,CC-220,Asterline US Inc.,SRC-11692,SaaS subscription — Atlas Translation Services,r.abramson,Controller
+JE-2026-0228,2026-01-17,5000,Cost of Revenue — Cloud Hosting,19342.00,0.00,CC-230,Asterline US Inc.,SRC-29646,Cloud hosting accrual (provider invoice est.),d.kovalski,Controller
+JE-2026-0228,2026-01-17,2000,Accounts Payable — Trade,0.00,19342.00,CC-230,Asterline US Inc.,SRC-46992,Cloud hosting accrual (provider invoice est.),d.kovalski,Controller
+JE-2026-0252,2026-01-17,6900,Bad Debt Expense,86565.00,0.00,CC-560,Asterline US Inc.,SRC-35127,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0252,2026-01-17,1110,Allowance for Doubtful Accounts,0.00,86565.00,CC-560,Asterline US Inc.,SRC-16405,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0305,2026-01-17,6000,Salaries and Wages,381903.00,0.00,CC-240,Asterline US Inc.,SRC-79474,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0305,2026-01-17,2100,Accrued Payroll and Benefits,0.00,381903.00,CC-240,Asterline US Inc.,SRC-76802,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0032,2026-01-18,4010,Usage Revenue — Pages and Queries,23300.00,0.00,CC-520,Asterline US Inc.,SRC-72969,Metered usage true-up — Fernwood Hospitality Group,d.kovalski,Corp. Controller (delegate)
+JE-2026-0032,2026-01-18,1100,Accounts Receivable — Trade,0.00,23300.00,CC-520,Asterline US Inc.,SRC-99640,Metered usage true-up — Fernwood Hospitality Group,d.kovalski,Corp. Controller (delegate)
+JE-2026-0051,2026-01-18,6010,Payroll Taxes and Benefits,40460.00,0.00,CC-510,Asterline US Inc.,SRC-39287,Employer taxes and benefits accrual,m.diallo,Corp. Controller (delegate)
+JE-2026-0051,2026-01-18,2110,Payroll Taxes Payable,0.00,40460.00,CC-510,Asterline US Inc.,SRC-61660,Employer taxes and benefits accrual,m.diallo,Corp. Controller (delegate)
+JE-2026-0123,2026-01-18,5000,Cost of Revenue — Cloud Hosting,20226.00,0.00,CC-120,Asterline US Inc.,SRC-62604,Cloud hosting accrual (provider invoice est.),s.marino,Corp. Controller (delegate)
+JE-2026-0123,2026-01-18,2000,Accounts Payable — Trade,0.00,20226.00,CC-120,Asterline US Inc.,SRC-12655,Cloud hosting accrual (provider invoice est.),s.marino,Corp. Controller (delegate)
+JE-2026-0230,2026-01-18,6000,Salaries and Wages,330381.00,0.00,CC-310,Asterline US Inc.,SRC-37911,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0230,2026-01-18,2100,Accrued Payroll and Benefits,0.00,330381.00,CC-310,Asterline US Inc.,SRC-89112,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0244,2026-01-18,5010,Cost of Revenue — OCR and Vision,85704.00,0.00,CC-560,Asterline US Inc.,SRC-57013,OCR/vision provider consumption — Bluefin Analytics Consulting,s.marino,Controller
+JE-2026-0244,2026-01-18,2000,Accounts Payable — Trade,0.00,85704.00,CC-560,Asterline US Inc.,SRC-21676,OCR/vision provider consumption — Bluefin Analytics Consulting,s.marino,Controller
+JE-2026-0278,2026-01-18,6200,Marketing Programs,27687.00,0.00,CC-410,Asterline US Inc.,SRC-43362,Campaign spend — demand generation,m.diallo,Controller
+JE-2026-0278,2026-01-18,2000,Accounts Payable — Trade,0.00,27687.00,CC-410,Asterline US Inc.,SRC-60819,Campaign spend — demand generation,m.diallo,Controller
+JE-2026-0285,2026-01-18,1500,Computer Equipment — Net,400.00,0.00,CC-500,Asterline US Inc.,SRC-27435,Laptop refresh tranche — Pinecrest Office Supply Co.,r.abramson,Controller
+JE-2026-0285,2026-01-18,2000,Accounts Payable — Trade,0.00,400.00,CC-500,Asterline US Inc.,SRC-94106,Laptop refresh tranche — Pinecrest Office Supply Co.,r.abramson,Controller
+JE-2026-0011,2026-01-19,1100,Accounts Receivable — Trade,9215.00,0.00,CC-430,Asterline US Inc.,SRC-10024,Annual plan invoice — Apex Fitness Franchising,m.diallo,Controller
+JE-2026-0011,2026-01-19,4000,Subscription Revenue,0.00,9215.00,CC-430,Asterline US Inc.,SRC-15564,Annual plan invoice — Apex Fitness Franchising,m.diallo,Controller
+JE-2026-0053,2026-01-19,6200,Marketing Programs,64067.00,0.00,CC-120,Asterline US Inc.,SRC-56591,Campaign spend — demand generation,r.abramson,Controller
+JE-2026-0053,2026-01-19,2000,Accounts Payable — Trade,0.00,64067.00,CC-120,Asterline US Inc.,SRC-79928,Campaign spend — demand generation,r.abramson,Controller
+JE-2026-0255,2026-01-19,1500,Computer Equipment — Net,9233.00,0.00,CC-210,Asterline US Inc.,SRC-60074,Laptop refresh tranche — Cloudhaven Compute (IaaS),r.abramson,Controller
+JE-2026-0255,2026-01-19,2000,Accounts Payable — Trade,0.00,9233.00,CC-210,Asterline US Inc.,SRC-35290,Laptop refresh tranche — Cloudhaven Compute (IaaS),r.abramson,Controller
+JE-2026-0290,2026-01-19,6000,Salaries and Wages,414768.00,0.00,CC-300,Asterline US Inc.,SRC-28110,Semi-monthly payroll accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0290,2026-01-19,2100,Accrued Payroll and Benefits,0.00,414768.00,CC-300,Asterline US Inc.,SRC-19138,Semi-monthly payroll accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0092,2026-01-20,4010,Usage Revenue — Pages and Queries,53975.00,0.00,CC-330,Asterline US Inc.,SRC-93477,Metered usage true-up — Polaris Satellite Services,s.marino,Corp. Controller (delegate)
+JE-2026-0092,2026-01-20,1100,Accounts Receivable — Trade,0.00,53975.00,CC-330,Asterline US Inc.,SRC-84859,Metered usage true-up — Polaris Satellite Services,s.marino,Corp. Controller (delegate)
+JE-2026-0214,2026-01-20,5010,Cost of Revenue — OCR and Vision,91210.00,0.00,CC-530,Asterline US Inc.,SRC-41998,OCR/vision provider consumption — Redwood Training Partners,s.marino,Controller
+JE-2026-0214,2026-01-20,2000,Accounts Payable — Trade,0.00,91210.00,CC-530,Asterline US Inc.,SRC-37411,OCR/vision provider consumption — Redwood Training Partners,s.marino,Controller
+JE-2026-0247,2026-01-20,6400,Software Subscriptions,73749.00,0.00,CC-320,Asterline US Inc.,SRC-22813,SaaS subscription — Zincline Hardware at Hand,r.abramson,Controller
+JE-2026-0247,2026-01-20,2000,Accounts Payable — Trade,0.00,73749.00,CC-320,Asterline US Inc.,SRC-13483,SaaS subscription — Zincline Hardware at Hand,r.abramson,Controller
+JE-2026-0262,2026-01-20,6400,Software Subscriptions,78480.00,0.00,CC-530,Asterline US Inc.,SRC-17255,SaaS subscription — Cedar Point Security Guards,d.kovalski,Corp. Controller (delegate)
+JE-2026-0262,2026-01-20,2000,Accounts Payable — Trade,0.00,78480.00,CC-530,Asterline US Inc.,SRC-52009,SaaS subscription — Cedar Point Security Guards,d.kovalski,Corp. Controller (delegate)
+JE-2026-0039,2026-01-21,6300,Travel and Entertainment,38227.00,0.00,CC-550,Asterline US Inc.,SRC-51593,T&E reimbursement batch,r.abramson,Corp. Controller (delegate)
+JE-2026-0039,2026-01-21,1020,Money Market Sweep,0.00,38227.00,CC-550,Asterline US Inc.,SRC-83642,T&E reimbursement batch,r.abramson,Corp. Controller (delegate)
+JE-2026-0104,2026-01-21,6500,Professional Fees — Legal and Audit,93795.00,0.00,CC-330,Asterline US Inc.,SRC-27232,Legal/audit fees — Northbridge Telecom,s.marino,Corp. Controller (delegate)
+JE-2026-0104,2026-01-21,2000,Accounts Payable — Trade,0.00,93795.00,CC-330,Asterline US Inc.,SRC-71727,Legal/audit fees — Northbridge Telecom,s.marino,Corp. Controller (delegate)
+JE-2026-0191,2026-01-21,1100,Accounts Receivable — Trade,54620.00,0.00,CC-220,Asterline US Inc.,SRC-86525,Annual plan invoice — Prairie Grain Exporters,m.diallo,Controller
+JE-2026-0191,2026-01-21,4000,Subscription Revenue,0.00,54620.00,CC-220,Asterline US Inc.,SRC-86757,Annual plan invoice — Prairie Grain Exporters,m.diallo,Controller
+JE-2026-0294,2026-01-21,6300,Travel and Entertainment,57036.00,0.00,CC-230,Asterline US Inc.,SRC-65068,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0294,2026-01-21,1020,Money Market Sweep,0.00,57036.00,CC-230,Asterline US Inc.,SRC-10274,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0008,2026-01-22,6200,Marketing Programs,36926.00,0.00,CC-100,Asterline US Inc.,SRC-24983,Campaign spend — brand refresh,m.diallo,Controller
+JE-2026-0008,2026-01-22,2000,Accounts Payable — Trade,0.00,36926.00,CC-100,Asterline US Inc.,SRC-69347,Campaign spend — brand refresh,m.diallo,Controller
+JE-2026-0235,2026-01-22,2200,Deferred Revenue — Subscriptions,58203.00,0.00,CC-230,Asterline US Inc.,SRC-91378,Monthly deferred revenue release,r.abramson,Controller
+JE-2026-0235,2026-01-22,4000,Subscription Revenue,0.00,58203.00,CC-230,Asterline US Inc.,SRC-43836,Monthly deferred revenue release,r.abramson,Controller
+JE-2026-0292,2026-01-22,6400,Software Subscriptions,40890.00,0.00,CC-560,Asterline US Inc.,SRC-91050,SaaS subscription — Cloudhaven Compute (IaaS),s.marino,Controller
+JE-2026-0292,2026-01-22,2000,Accounts Payable — Trade,0.00,40890.00,CC-560,Asterline US Inc.,SRC-92507,SaaS subscription — Cloudhaven Compute (IaaS),s.marino,Controller
+JE-2026-0114,2026-01-23,6300,Travel and Entertainment,94554.00,0.00,CC-210,Asterline US Inc.,SRC-62705,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0114,2026-01-23,1020,Money Market Sweep,0.00,94554.00,CC-210,Asterline US Inc.,SRC-34567,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0128,2026-01-23,6200,Marketing Programs,12648.00,0.00,CC-230,Asterline US Inc.,SRC-17484,Campaign spend — brand refresh,d.kovalski,Controller
+JE-2026-0128,2026-01-23,2000,Accounts Payable — Trade,0.00,12648.00,CC-230,Asterline US Inc.,SRC-43155,Campaign spend — brand refresh,d.kovalski,Controller
+JE-2026-0161,2026-01-23,1100,Accounts Receivable — Trade,24112.00,0.00,CC-520,Asterline US Inc.,SRC-44087,Annual plan invoice — MetroCare Clinics,m.diallo,Corp. Controller (delegate)
+JE-2026-0161,2026-01-23,4000,Subscription Revenue,0.00,24112.00,CC-520,Asterline US Inc.,SRC-48584,Annual plan invoice — MetroCare Clinics,m.diallo,Corp. Controller (delegate)
+JE-2026-0216,2026-01-23,6010,Payroll Taxes and Benefits,47384.00,0.00,CC-220,Asterline US Inc.,SRC-69522,Employer taxes and benefits accrual,r.abramson,Controller
+JE-2026-0216,2026-01-23,2110,Payroll Taxes Payable,0.00,47384.00,CC-220,Asterline US Inc.,SRC-39658,Employer taxes and benefits accrual,r.abramson,Controller
+JE-2026-0033,2026-01-24,5000,Cost of Revenue — Cloud Hosting,10128.00,0.00,CC-430,Asterline US Inc.,SRC-28882,Cloud hosting accrual (provider invoice est.),r.abramson,Controller
+JE-2026-0033,2026-01-24,2000,Accounts Payable — Trade,0.00,10128.00,CC-430,Asterline US Inc.,SRC-68486,Cloud hosting accrual (provider invoice est.),r.abramson,Controller
+JE-2026-0062,2026-01-24,4010,Usage Revenue — Pages and Queries,72193.00,0.00,CC-530,Asterline US Inc.,SRC-86264,Metered usage true-up — Eastbank Community Credit Union,s.marino,Corp. Controller (delegate)
+JE-2026-0062,2026-01-24,1100,Accounts Receivable — Trade,0.00,72193.00,CC-530,Asterline US Inc.,SRC-25413,Metered usage true-up — Eastbank Community Credit Union,s.marino,Corp. Controller (delegate)
+JE-2026-0225,2026-01-24,1500,Computer Equipment — Net,52470.00,0.00,CC-500,Asterline US Inc.,SRC-36110,Laptop refresh tranche — Pinecrest Office Supply Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0225,2026-01-24,2000,Accounts Payable — Trade,0.00,52470.00,CC-500,Asterline US Inc.,SRC-77612,Laptop refresh tranche — Pinecrest Office Supply Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0075,2026-01-25,1500,Computer Equipment — Net,8237.00,0.00,CC-220,Asterline US Inc.,SRC-68702,Laptop refresh tranche — Quartz Data Quality Labs,d.kovalski,Controller
+JE-2026-0075,2026-01-25,2000,Accounts Payable — Trade,0.00,8237.00,CC-220,Asterline US Inc.,SRC-68548,Laptop refresh tranche — Quartz Data Quality Labs,d.kovalski,Controller
+JE-2026-0222,2026-01-25,6900,Bad Debt Expense,67360.00,0.00,CC-550,Asterline US Inc.,SRC-71393,Allowance provision (0.4% revenue policy),s.marino,Corp. Controller (delegate)
+JE-2026-0222,2026-01-25,1110,Allowance for Doubtful Accounts,0.00,67360.00,CC-550,Asterline US Inc.,SRC-35911,Allowance provision (0.4% revenue policy),s.marino,Corp. Controller (delegate)
+JE-2026-0044,2026-01-26,6500,Professional Fees — Legal and Audit,74307.00,0.00,CC-420,Asterline US Inc.,SRC-27547,Legal/audit fees — DataForge OCR Services,r.abramson,Corp. Controller (delegate)
+JE-2026-0044,2026-01-26,2000,Accounts Payable — Trade,0.00,74307.00,CC-420,Asterline US Inc.,SRC-74104,Legal/audit fees — DataForge OCR Services,r.abramson,Corp. Controller (delegate)
+JE-2026-0050,2026-01-26,6000,Salaries and Wages,348163.00,0.00,CC-310,Asterline US Inc.,SRC-85695,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0050,2026-01-26,2100,Accrued Payroll and Benefits,0.00,348163.00,CC-310,Asterline US Inc.,SRC-86355,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0082,2026-01-26,6400,Software Subscriptions,33618.00,0.00,CC-110,Asterline US Inc.,SRC-76125,SaaS subscription — Prairie State Courier,r.abramson,Controller
+JE-2026-0082,2026-01-26,2000,Accounts Payable — Trade,0.00,33618.00,CC-110,Asterline US Inc.,SRC-81633,SaaS subscription — Prairie State Courier,r.abramson,Controller
+JE-2026-0146,2026-01-26,1100,Accounts Receivable — Trade,55399.00,0.00,CC-100,Asterline US Inc.,SRC-14461,Annual plan invoice — Summit Legal LLP,m.diallo,Controller
+JE-2026-0146,2026-01-26,4000,Subscription Revenue,0.00,55399.00,CC-100,Asterline US Inc.,SRC-73109,Annual plan invoice — Summit Legal LLP,m.diallo,Controller
+JE-2026-0174,2026-01-26,6300,Travel and Entertainment,59834.00,0.00,CC-330,Asterline US Inc.,SRC-78501,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0174,2026-01-26,1020,Money Market Sweep,0.00,59834.00,CC-330,Asterline US Inc.,SRC-35842,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0076,2026-01-27,4000,Subscription Revenue,56677.00,0.00,CC-520,Asterline US Inc.,SRC-53693,Monthly subscription billing — Polaris Satellite Services,s.marino,Corp. Controller (delegate)
+JE-2026-0076,2026-01-27,1020,Money Market Sweep,0.00,56677.00,CC-520,Asterline US Inc.,SRC-66277,Monthly subscription billing — Polaris Satellite Services,s.marino,Corp. Controller (delegate)
+JE-2026-0117,2026-01-27,6900,Bad Debt Expense,62554.00,0.00,CC-300,Asterline US Inc.,SRC-49652,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0117,2026-01-27,1110,Allowance for Doubtful Accounts,0.00,62554.00,CC-300,Asterline US Inc.,SRC-95978,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0170,2026-01-27,6000,Salaries and Wages,305686.00,0.00,CC-420,Asterline US Inc.,SRC-76241,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0170,2026-01-27,2100,Accrued Payroll and Benefits,0.00,305686.00,CC-420,Asterline US Inc.,SRC-94885,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0185,2026-01-27,6000,Salaries and Wages,396335.00,0.00,CC-410,Asterline US Inc.,SRC-27515,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0185,2026-01-27,2100,Accrued Payroll and Benefits,0.00,396335.00,CC-410,Asterline US Inc.,SRC-88434,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0206,2026-01-27,1100,Accounts Receivable — Trade,44795.00,0.00,CC-310,Asterline US Inc.,SRC-63588,Annual plan invoice — Bluewater Aquaculture,m.diallo,Controller
+JE-2026-0206,2026-01-27,4000,Subscription Revenue,0.00,44795.00,CC-310,Asterline US Inc.,SRC-17574,Annual plan invoice — Bluewater Aquaculture,m.diallo,Controller
+JE-2026-0284,2026-01-27,6500,Professional Fees — Legal and Audit,31743.00,0.00,CC-230,Asterline US Inc.,SRC-36849,Legal/audit fees — Cloudhaven Compute (IaaS),r.abramson,Controller
+JE-2026-0284,2026-01-27,2000,Accounts Payable — Trade,0.00,31743.00,CC-230,Asterline US Inc.,SRC-44554,Legal/audit fees — Cloudhaven Compute (IaaS),r.abramson,Controller
+JE-2026-0258,2026-01-28,5000,Cost of Revenue — Cloud Hosting,51046.00,0.00,CC-540,Asterline US Inc.,SRC-54911,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0258,2026-01-28,2000,Accounts Payable — Trade,0.00,51046.00,CC-540,Asterline US Inc.,SRC-28278,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0036,2026-01-29,6010,Payroll Taxes and Benefits,18105.00,0.00,CC-120,Asterline US Inc.,SRC-45760,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0036,2026-01-29,2110,Payroll Taxes Payable,0.00,18105.00,CC-120,Asterline US Inc.,SRC-59513,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0089,2026-01-29,6500,Professional Fees — Legal and Audit,55300.00,0.00,CC-200,Asterline US Inc.,SRC-89251,Legal/audit fees — Prairie State Courier,d.kovalski,Controller
+JE-2026-0089,2026-01-29,2000,Accounts Payable — Trade,0.00,55300.00,CC-200,Asterline US Inc.,SRC-42365,Legal/audit fees — Prairie State Courier,d.kovalski,Controller
+JE-2026-0188,2026-01-29,6200,Marketing Programs,78791.00,0.00,CC-100,Asterline US Inc.,SRC-48319,Campaign spend — events,d.kovalski,Corp. Controller (delegate)
+JE-2026-0188,2026-01-29,2000,Accounts Payable — Trade,0.00,78791.00,CC-100,Asterline US Inc.,SRC-34442,Campaign spend — events,d.kovalski,Corp. Controller (delegate)
+JE-2026-0270,2026-01-29,1500,Computer Equipment — Net,83703.00,0.00,CC-310,Asterline US Inc.,SRC-43763,Laptop refresh tranche — SummitPay Payroll Platform,d.kovalski,Controller
+JE-2026-0270,2026-01-29,2000,Accounts Payable — Trade,0.00,83703.00,CC-310,Asterline US Inc.,SRC-57452,Laptop refresh tranche — SummitPay Payroll Platform,d.kovalski,Controller
+JE-2026-0083,2026-01-30,6200,Marketing Programs,24806.00,0.00,CC-240,Asterline US Inc.,SRC-37733,Campaign spend — brand refresh,r.abramson,Controller
+JE-2026-0083,2026-01-30,2000,Accounts Payable — Trade,0.00,24806.00,CC-240,Asterline US Inc.,SRC-78273,Campaign spend — brand refresh,r.abramson,Controller
+JE-2026-0167,2026-01-31,4010,Usage Revenue — Pages and Queries,18028.00,0.00,CC-220,Asterline US Inc.,SRC-92206,Metered usage true-up — Cedarbrook Logistics,d.kovalski,Controller
+JE-2026-0167,2026-01-31,1100,Accounts Receivable — Trade,0.00,18028.00,CC-220,Asterline US Inc.,SRC-90561,Metered usage true-up — Cedarbrook Logistics,d.kovalski,Controller
+JE-2026-0277,2026-01-31,6400,Software Subscriptions,10434.00,0.00,CC-330,Asterline US Inc.,SRC-31113,SaaS subscription — Northbridge Telecom,s.marino,Controller
+JE-2026-0277,2026-01-31,2000,Accounts Payable — Trade,0.00,10434.00,CC-330,Asterline US Inc.,SRC-97013,SaaS subscription — Northbridge Telecom,s.marino,Controller
+JE-2026-0302,2026-01-31,4010,Usage Revenue — Pages and Queries,36671.00,0.00,CC-550,Asterline US Inc.,SRC-77850,Metered usage true-up — Quantia Capital Partners,d.kovalski,Controller
+JE-2026-0302,2026-01-31,1100,Accounts Receivable — Trade,0.00,36671.00,CC-550,Asterline US Inc.,SRC-36265,Metered usage true-up — Quantia Capital Partners,d.kovalski,Controller
+JE-2026-0310,2026-01-31,2200,Deferred Revenue — Subscriptions,42904.00,0.00,CC-550,Asterline US Inc.,SRC-61545,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0310,2026-01-31,4000,Subscription Revenue,0.00,42904.00,CC-550,Asterline US Inc.,SRC-78228,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0003,2026-02-01,5000,Cost of Revenue — Cloud Hosting,2890.00,0.00,CC-530,Asterline US Inc.,SRC-29114,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0003,2026-02-01,2000,Accounts Payable — Trade,0.00,2890.00,CC-530,Asterline US Inc.,SRC-73019,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0022,2026-02-01,6400,Software Subscriptions,71003.00,0.00,CC-500,Asterline US Inc.,SRC-35534,SaaS subscription — Redwood Training Partners,d.kovalski,Corp. Controller (delegate)
+JE-2026-0022,2026-02-01,2000,Accounts Payable — Trade,0.00,71003.00,CC-500,Asterline US Inc.,SRC-30624,SaaS subscription — Redwood Training Partners,d.kovalski,Corp. Controller (delegate)
+JE-2026-0027,2026-02-01,6900,Bad Debt Expense,39299.00,0.00,CC-400,Asterline US Inc.,SRC-81945,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0027,2026-02-01,1110,Allowance for Doubtful Accounts,0.00,39299.00,CC-400,Asterline US Inc.,SRC-27222,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0038,2026-02-01,6200,Marketing Programs,72127.00,0.00,CC-320,Asterline US Inc.,SRC-75888,Campaign spend — events,s.marino,Controller
+JE-2026-0038,2026-02-01,2000,Accounts Payable — Trade,0.00,72127.00,CC-320,Asterline US Inc.,SRC-77439,Campaign spend — events,s.marino,Controller
+JE-2026-0077,2026-02-01,4010,Usage Revenue — Pages and Queries,59363.00,0.00,CC-550,Asterline US Inc.,SRC-26315,Metered usage true-up — Orbital Aerospace Suppliers,m.diallo,Corp. Controller (delegate)
+JE-2026-0077,2026-02-01,1100,Accounts Receivable — Trade,0.00,59363.00,CC-550,Asterline US Inc.,SRC-93025,Metered usage true-up — Orbital Aerospace Suppliers,m.diallo,Corp. Controller (delegate)
+JE-2026-0101,2026-02-01,1100,Accounts Receivable — Trade,94256.00,0.00,CC-520,Asterline US Inc.,SRC-27190,Annual plan invoice — Sunridge Solar Installers,s.marino,Controller
+JE-2026-0101,2026-02-01,4000,Subscription Revenue,0.00,94256.00,CC-520,Asterline US Inc.,SRC-32787,Annual plan invoice — Sunridge Solar Installers,s.marino,Controller
+JE-2026-0154,2026-02-01,5010,Cost of Revenue — OCR and Vision,48631.00,0.00,CC-220,Asterline US Inc.,SRC-95847,OCR/vision provider consumption — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0154,2026-02-01,2000,Accounts Payable — Trade,0.00,48631.00,CC-220,Asterline US Inc.,SRC-72623,OCR/vision provider consumption — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0198,2026-02-01,5000,Cost of Revenue — Cloud Hosting,50721.00,0.00,CC-540,Asterline US Inc.,SRC-40653,Cloud hosting accrual (provider invoice est.),d.kovalski,Corp. Controller (delegate)
+JE-2026-0198,2026-02-01,2000,Accounts Payable — Trade,0.00,50721.00,CC-540,Asterline US Inc.,SRC-82265,Cloud hosting accrual (provider invoice est.),d.kovalski,Corp. Controller (delegate)
+JE-2026-0293,2026-02-01,6200,Marketing Programs,6755.00,0.00,CC-500,Asterline US Inc.,SRC-95658,Campaign spend — brand refresh,m.diallo,Corp. Controller (delegate)
+JE-2026-0293,2026-02-01,2000,Accounts Payable — Trade,0.00,6755.00,CC-500,Asterline US Inc.,SRC-17092,Campaign spend — brand refresh,m.diallo,Corp. Controller (delegate)
+JE-2026-0037,2026-02-02,6400,Software Subscriptions,46066.00,0.00,CC-120,Asterline US Inc.,SRC-56991,SaaS subscription — Marlin Mobile Device Management,d.kovalski,Corp. Controller (delegate)
+JE-2026-0037,2026-02-02,2000,Accounts Payable — Trade,0.00,46066.00,CC-120,Asterline US Inc.,SRC-42947,SaaS subscription — Marlin Mobile Device Management,d.kovalski,Corp. Controller (delegate)
+JE-2026-0093,2026-02-02,5000,Cost of Revenue — Cloud Hosting,40095.00,0.00,CC-400,Asterline US Inc.,SRC-56098,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0093,2026-02-02,2000,Accounts Payable — Trade,0.00,40095.00,CC-400,Asterline US Inc.,SRC-32111,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0127,2026-02-02,6400,Software Subscriptions,66605.00,0.00,CC-120,Asterline US Inc.,SRC-22935,SaaS subscription — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0127,2026-02-02,2000,Accounts Payable — Trade,0.00,66605.00,CC-120,Asterline US Inc.,SRC-65877,SaaS subscription — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0059,2026-02-03,6500,Professional Fees — Legal and Audit,68569.00,0.00,CC-240,Asterline US Inc.,SRC-86582,Legal/audit fees — Beacon Cloud Backup,r.abramson,Corp. Controller (delegate)
+JE-2026-0059,2026-02-03,2000,Accounts Payable — Trade,0.00,68569.00,CC-240,Asterline US Inc.,SRC-77593,Legal/audit fees — Beacon Cloud Backup,r.abramson,Corp. Controller (delegate)
+JE-2026-0205,2026-02-03,2200,Deferred Revenue — Subscriptions,63902.00,0.00,CC-240,Asterline US Inc.,SRC-42403,Monthly deferred revenue release,r.abramson,Corp. Controller (delegate)
+JE-2026-0205,2026-02-03,4000,Subscription Revenue,0.00,63902.00,CC-240,Asterline US Inc.,SRC-51336,Monthly deferred revenue release,r.abramson,Corp. Controller (delegate)
+JE-2026-0300,2026-02-03,1500,Computer Equipment — Net,42785.00,0.00,CC-250,Asterline US Inc.,SRC-62054,Laptop refresh tranche — Tamarack Print and Bindery,s.marino,Corp. Controller (delegate)
+JE-2026-0300,2026-02-03,2000,Accounts Payable — Trade,0.00,42785.00,CC-250,Asterline US Inc.,SRC-42910,Laptop refresh tranche — Tamarack Print and Bindery,s.marino,Corp. Controller (delegate)
+JE-2026-0028,2026-02-04,6600,Facilities and Rent,23884.00,0.00,CC-430,Asterline US Inc.,SRC-84921,Hub rent — Austin Hub,d.kovalski,Corp. Controller (delegate)
+JE-2026-0028,2026-02-04,2000,Accounts Payable — Trade,0.00,23884.00,CC-430,Asterline US Inc.,SRC-15710,Hub rent — Austin Hub,d.kovalski,Corp. Controller (delegate)
+JE-2026-0204,2026-02-04,6300,Travel and Entertainment,86152.00,0.00,CC-520,Asterline US Inc.,SRC-92624,T&E reimbursement batch,s.marino,Controller
+JE-2026-0204,2026-02-04,1020,Money Market Sweep,0.00,86152.00,CC-520,Asterline US Inc.,SRC-55582,T&E reimbursement batch,s.marino,Controller
+JE-2026-0229,2026-02-04,5010,Cost of Revenue — OCR and Vision,10610.00,0.00,CC-210,Asterline US Inc.,SRC-12368,OCR/vision provider consumption — Cloudhaven Compute (IaaS),m.diallo,Controller
+JE-2026-0229,2026-02-04,2000,Accounts Payable — Trade,0.00,10610.00,CC-210,Asterline US Inc.,SRC-58917,OCR/vision provider consumption — Cloudhaven Compute (IaaS),m.diallo,Controller
+JE-2026-0246,2026-02-04,6010,Payroll Taxes and Benefits,5404.00,0.00,CC-430,Asterline US Inc.,SRC-45364,Employer taxes and benefits accrual,r.abramson,Controller
+JE-2026-0246,2026-02-04,2110,Payroll Taxes Payable,0.00,5404.00,CC-430,Asterline US Inc.,SRC-77753,Employer taxes and benefits accrual,r.abramson,Controller
+JE-2026-0018,2026-02-05,5000,Cost of Revenue — Cloud Hosting,59175.00,0.00,CC-220,Asterline US Inc.,SRC-81056,Cloud hosting accrual (provider invoice est.),d.kovalski,Corp. Controller (delegate)
+JE-2026-0018,2026-02-05,2000,Accounts Payable — Trade,0.00,59175.00,CC-220,Asterline US Inc.,SRC-79713,Cloud hosting accrual (provider invoice est.),d.kovalski,Corp. Controller (delegate)
+JE-2026-0058,2026-02-05,6600,Facilities and Rent,72880.00,0.00,CC-500,Asterline US Inc.,SRC-70963,Hub rent — Toronto Hub,r.abramson,Controller
+JE-2026-0058,2026-02-05,2000,Accounts Payable — Trade,0.00,72880.00,CC-500,Asterline US Inc.,SRC-40201,Hub rent — Toronto Hub,r.abramson,Controller
+JE-2026-0097,2026-02-05,6400,Software Subscriptions,94586.00,0.00,CC-560,Asterline US Inc.,SRC-73834,SaaS subscription — Beacon Cloud Backup,s.marino,Corp. Controller (delegate)
+JE-2026-0097,2026-02-05,2000,Accounts Payable — Trade,0.00,94586.00,CC-560,Asterline US Inc.,SRC-28377,SaaS subscription — Beacon Cloud Backup,s.marino,Corp. Controller (delegate)
+JE-2026-0109,2026-02-05,5010,Cost of Revenue — OCR and Vision,37205.00,0.00,CC-250,Asterline US Inc.,SRC-49829,OCR/vision provider consumption — Beacon Cloud Backup,d.kovalski,Controller
+JE-2026-0109,2026-02-05,2000,Accounts Payable — Trade,0.00,37205.00,CC-250,Asterline US Inc.,SRC-21670,OCR/vision provider consumption — Beacon Cloud Backup,d.kovalski,Controller
+JE-2026-0124,2026-02-05,5010,Cost of Revenue — OCR and Vision,54908.00,0.00,CC-230,Asterline US Inc.,SRC-82916,OCR/vision provider consumption — Marlin Mobile Device Management,d.kovalski,Controller
+JE-2026-0124,2026-02-05,2000,Accounts Payable — Trade,0.00,54908.00,CC-230,Asterline US Inc.,SRC-78376,OCR/vision provider consumption — Marlin Mobile Device Management,d.kovalski,Controller
+JE-2026-0186,2026-02-05,6010,Payroll Taxes and Benefits,55746.00,0.00,CC-300,Asterline US Inc.,SRC-65959,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0186,2026-02-05,2110,Payroll Taxes Payable,0.00,55746.00,CC-300,Asterline US Inc.,SRC-74245,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0257,2026-02-05,4010,Usage Revenue — Pages and Queries,78545.00,0.00,CC-530,Asterline US Inc.,SRC-40318,Metered usage true-up — Cedarbrook Logistics,s.marino,Controller
+JE-2026-0257,2026-02-05,1100,Accounts Receivable — Trade,0.00,78545.00,CC-530,Asterline US Inc.,SRC-83330,Metered usage true-up — Cedarbrook Logistics,s.marino,Controller
+JE-2026-0263,2026-02-05,6200,Marketing Programs,27637.00,0.00,CC-530,Asterline US Inc.,SRC-34056,Campaign spend — events,d.kovalski,Corp. Controller (delegate)
+JE-2026-0263,2026-02-05,2000,Accounts Payable — Trade,0.00,27637.00,CC-530,Asterline US Inc.,SRC-77397,Campaign spend — events,d.kovalski,Corp. Controller (delegate)
+JE-2026-0079,2026-02-06,5010,Cost of Revenue — OCR and Vision,69850.00,0.00,CC-500,Asterline US Inc.,SRC-84973,OCR/vision provider consumption — Marlin Mobile Device Management,m.diallo,Corp. Controller (delegate)
+JE-2026-0079,2026-02-06,2000,Accounts Payable — Trade,0.00,69850.00,CC-500,Asterline US Inc.,SRC-47905,OCR/vision provider consumption — Marlin Mobile Device Management,m.diallo,Corp. Controller (delegate)
+JE-2026-0136,2026-02-06,4000,Subscription Revenue,60106.00,0.00,CC-330,Asterline US Inc.,SRC-86278,Monthly subscription billing — Harborview Municipal Utilities,m.diallo,Controller
+JE-2026-0136,2026-02-06,1020,Money Market Sweep,0.00,60106.00,CC-330,Asterline US Inc.,SRC-49026,Monthly subscription billing — Harborview Municipal Utilities,m.diallo,Controller
+JE-2026-0057,2026-02-07,6900,Bad Debt Expense,48471.00,0.00,CC-520,Asterline US Inc.,SRC-98041,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0057,2026-02-07,1110,Allowance for Doubtful Accounts,0.00,48471.00,CC-520,Asterline US Inc.,SRC-34095,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0061,2026-02-07,4000,Subscription Revenue,70074.00,0.00,CC-250,Asterline US Inc.,SRC-35297,Monthly subscription billing — Quantia Capital Partners,r.abramson,Controller
+JE-2026-0061,2026-02-07,1020,Money Market Sweep,0.00,70074.00,CC-250,Asterline US Inc.,SRC-14835,Monthly subscription billing — Quantia Capital Partners,r.abramson,Controller
+JE-2026-0110,2026-02-07,6000,Salaries and Wages,391182.00,0.00,CC-200,Asterline US Inc.,SRC-62149,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0110,2026-02-07,2100,Accrued Payroll and Benefits,0.00,391182.00,CC-200,Asterline US Inc.,SRC-64828,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0133,2026-02-07,6600,Facilities and Rent,27994.00,0.00,CC-550,Asterline US Inc.,SRC-27331,Hub rent — Seattle HQ,r.abramson,Controller
+JE-2026-0133,2026-02-07,2000,Accounts Payable — Trade,0.00,27994.00,CC-550,Asterline US Inc.,SRC-92320,Hub rent — Seattle HQ,r.abramson,Controller
+JE-2026-0144,2026-02-07,6300,Travel and Entertainment,69738.00,0.00,CC-560,Asterline US Inc.,SRC-41300,T&E reimbursement batch,m.diallo,Corp. Controller (delegate)
+JE-2026-0144,2026-02-07,1020,Money Market Sweep,0.00,69738.00,CC-560,Asterline US Inc.,SRC-84390,T&E reimbursement batch,m.diallo,Corp. Controller (delegate)
+JE-2026-0177,2026-02-07,6900,Bad Debt Expense,47604.00,0.00,CC-510,Asterline US Inc.,SRC-45276,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0177,2026-02-07,1110,Allowance for Doubtful Accounts,0.00,47604.00,CC-510,Asterline US Inc.,SRC-57292,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0207,2026-02-07,6900,Bad Debt Expense,50885.00,0.00,CC-200,Asterline US Inc.,SRC-77655,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0207,2026-02-07,1110,Allowance for Doubtful Accounts,0.00,50885.00,CC-200,Asterline US Inc.,SRC-55105,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0281,2026-02-07,1100,Accounts Receivable — Trade,63165.00,0.00,CC-550,Asterline US Inc.,SRC-77876,Annual plan invoice — Sterling Wealth Advisors,s.marino,Controller
+JE-2026-0281,2026-02-07,4000,Subscription Revenue,0.00,63165.00,CC-550,Asterline US Inc.,SRC-97854,Annual plan invoice — Sterling Wealth Advisors,s.marino,Controller
+JE-2026-0005,2026-02-08,6000,Salaries and Wages,378425.00,0.00,CC-430,Asterline US Inc.,SRC-45746,Semi-monthly payroll accrual,s.marino,Controller
+JE-2026-0005,2026-02-08,2100,Accrued Payroll and Benefits,0.00,378425.00,CC-430,Asterline US Inc.,SRC-70598,Semi-monthly payroll accrual,s.marino,Controller
+JE-2026-0194,2026-02-08,6500,Professional Fees — Legal and Audit,91892.00,0.00,CC-320,Asterline US Inc.,SRC-65664,Legal/audit fees — Prairie State Courier,s.marino,Controller
+JE-2026-0194,2026-02-08,2000,Accounts Payable — Trade,0.00,91892.00,CC-320,Asterline US Inc.,SRC-94723,Legal/audit fees — Prairie State Courier,s.marino,Controller
+JE-2026-0232,2026-02-08,6400,Software Subscriptions,28619.00,0.00,CC-240,Asterline US Inc.,SRC-16097,SaaS subscription — Brightpath Recruiting,r.abramson,Controller
+JE-2026-0232,2026-02-08,2000,Accounts Payable — Trade,0.00,28619.00,CC-240,Asterline US Inc.,SRC-37831,SaaS subscription — Brightpath Recruiting,r.abramson,Controller
+JE-2026-0029,2026-02-09,6500,Professional Fees — Legal and Audit,85047.00,0.00,CC-530,Asterline US Inc.,SRC-77475,Legal/audit fees — Marlin Mobile Device Management,d.kovalski,Corp. Controller (delegate)
+JE-2026-0029,2026-02-09,2000,Accounts Payable — Trade,0.00,85047.00,CC-530,Asterline US Inc.,SRC-87033,Legal/audit fees — Marlin Mobile Device Management,d.kovalski,Corp. Controller (delegate)
+JE-2026-0176,2026-02-09,1100,Accounts Receivable — Trade,61048.00,0.00,CC-430,Asterline US Inc.,SRC-99380,Annual plan invoice — Sterling Wealth Advisors,m.diallo,Corp. Controller (delegate)
+JE-2026-0176,2026-02-09,4000,Subscription Revenue,0.00,61048.00,CC-430,Asterline US Inc.,SRC-11093,Annual plan invoice — Sterling Wealth Advisors,m.diallo,Corp. Controller (delegate)
+JE-2026-0013,2026-02-10,6600,Facilities and Rent,80010.00,0.00,CC-240,Asterline US Inc.,SRC-12165,Hub rent — Austin Hub,m.diallo,Corp. Controller (delegate)
+JE-2026-0013,2026-02-10,2000,Accounts Payable — Trade,0.00,80010.00,CC-240,Asterline US Inc.,SRC-48428,Hub rent — Austin Hub,m.diallo,Corp. Controller (delegate)
+JE-2026-0041,2026-02-10,1100,Accounts Receivable — Trade,36924.00,0.00,CC-500,Asterline US Inc.,SRC-23897,Annual plan invoice — Novaris Pharma Distribution,d.kovalski,Corp. Controller (delegate)
+JE-2026-0041,2026-02-10,4000,Subscription Revenue,0.00,36924.00,CC-500,Asterline US Inc.,SRC-79973,Annual plan invoice — Novaris Pharma Distribution,d.kovalski,Corp. Controller (delegate)
+JE-2026-0158,2026-02-10,6200,Marketing Programs,23984.00,0.00,CC-200,Asterline US Inc.,SRC-33898,Campaign spend — demand generation,d.kovalski,Controller
+JE-2026-0158,2026-02-10,2000,Accounts Payable — Trade,0.00,23984.00,CC-200,Asterline US Inc.,SRC-18273,Campaign spend — demand generation,d.kovalski,Controller
+JE-2026-0202,2026-02-10,6400,Software Subscriptions,34017.00,0.00,CC-240,Asterline US Inc.,SRC-92412,SaaS subscription — DataForge OCR Services,s.marino,Controller
+JE-2026-0202,2026-02-10,2000,Accounts Payable — Trade,0.00,34017.00,CC-240,Asterline US Inc.,SRC-85386,SaaS subscription — DataForge OCR Services,s.marino,Controller
+JE-2026-0261,2026-02-10,6010,Payroll Taxes and Benefits,94905.00,0.00,CC-300,Asterline US Inc.,SRC-53798,Employer taxes and benefits accrual,s.marino,Controller
+JE-2026-0261,2026-02-10,2110,Payroll Taxes Payable,0.00,94905.00,CC-300,Asterline US Inc.,SRC-94398,Employer taxes and benefits accrual,s.marino,Controller
+JE-2026-0065,2026-02-11,6000,Salaries and Wages,385272.00,0.00,CC-510,Asterline US Inc.,SRC-22641,Semi-monthly payroll accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0065,2026-02-11,2100,Accrued Payroll and Benefits,0.00,385272.00,CC-510,Asterline US Inc.,SRC-23538,Semi-monthly payroll accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0147,2026-02-11,6900,Bad Debt Expense,46786.00,0.00,CC-520,Asterline US Inc.,SRC-38619,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0147,2026-02-11,1110,Allowance for Doubtful Accounts,0.00,46786.00,CC-520,Asterline US Inc.,SRC-71784,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0200,2026-02-11,6000,Salaries and Wages,338573.00,0.00,CC-510,Asterline US Inc.,SRC-53792,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0200,2026-02-11,2100,Accrued Payroll and Benefits,0.00,338573.00,CC-510,Asterline US Inc.,SRC-18994,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0226,2026-02-11,4000,Subscription Revenue,23075.00,0.00,CC-560,Asterline US Inc.,SRC-14133,Monthly subscription billing — Atlas Freight Systems,s.marino,Corp. Controller (delegate)
+JE-2026-0226,2026-02-11,1020,Money Market Sweep,0.00,23075.00,CC-560,Asterline US Inc.,SRC-21030,Monthly subscription billing — Atlas Freight Systems,s.marino,Corp. Controller (delegate)
+JE-2026-0306,2026-02-11,6010,Payroll Taxes and Benefits,64483.00,0.00,CC-560,Asterline US Inc.,SRC-38784,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0306,2026-02-11,2110,Payroll Taxes Payable,0.00,64483.00,CC-560,Asterline US Inc.,SRC-16637,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0179,2026-02-12,6500,Professional Fees — Legal and Audit,40237.00,0.00,CC-230,Asterline US Inc.,SRC-20339,Legal/audit fees — Pinecrest Office Supply Co.,s.marino,Controller
+JE-2026-0179,2026-02-12,2000,Accounts Payable — Trade,0.00,40237.00,CC-230,Asterline US Inc.,SRC-19850,Legal/audit fees — Pinecrest Office Supply Co.,s.marino,Controller
+JE-2026-0240,2026-02-12,1500,Computer Equipment — Net,74643.00,0.00,CC-500,Asterline US Inc.,SRC-98252,Laptop refresh tranche — Brightpath Recruiting,d.kovalski,Controller
+JE-2026-0240,2026-02-12,2000,Accounts Payable — Trade,0.00,74643.00,CC-500,Asterline US Inc.,SRC-66343,Laptop refresh tranche — Brightpath Recruiting,d.kovalski,Controller
+JE-2026-0275,2026-02-12,6000,Salaries and Wages,372880.00,0.00,CC-530,Asterline US Inc.,SRC-80011,Semi-monthly payroll accrual,r.abramson,Controller
+JE-2026-0275,2026-02-12,2100,Accrued Payroll and Benefits,0.00,372880.00,CC-530,Asterline US Inc.,SRC-23294,Semi-monthly payroll accrual,r.abramson,Controller
+JE-2026-0153,2026-02-13,5000,Cost of Revenue — Cloud Hosting,19441.00,0.00,CC-310,Asterline US Inc.,SRC-36511,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0153,2026-02-13,2000,Accounts Payable — Trade,0.00,19441.00,CC-310,Asterline US Inc.,SRC-99949,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0157,2026-02-13,6400,Software Subscriptions,75964.00,0.00,CC-230,Asterline US Inc.,SRC-17399,SaaS subscription — Harbor Legal Print Services,r.abramson,Corp. Controller (delegate)
+JE-2026-0157,2026-02-13,2000,Accounts Payable — Trade,0.00,75964.00,CC-230,Asterline US Inc.,SRC-51143,SaaS subscription — Harbor Legal Print Services,r.abramson,Corp. Controller (delegate)
+JE-2026-0172,2026-02-13,6400,Software Subscriptions,17179.00,0.00,CC-110,Asterline US Inc.,SRC-38699,SaaS subscription — Ironhorse Hardware VAR,s.marino,Corp. Controller (delegate)
+JE-2026-0172,2026-02-13,2000,Accounts Payable — Trade,0.00,17179.00,CC-110,Asterline US Inc.,SRC-57845,SaaS subscription — Ironhorse Hardware VAR,s.marino,Corp. Controller (delegate)
+JE-2026-0182,2026-02-13,4010,Usage Revenue — Pages and Queries,19006.00,0.00,CC-520,Asterline US Inc.,SRC-91681,Metered usage true-up — Copperline Electronics,d.kovalski,Corp. Controller (delegate)
+JE-2026-0182,2026-02-13,1100,Accounts Receivable — Trade,0.00,19006.00,CC-520,Asterline US Inc.,SRC-51343,Metered usage true-up — Copperline Electronics,d.kovalski,Corp. Controller (delegate)
+JE-2026-0221,2026-02-13,1100,Accounts Receivable — Trade,3106.00,0.00,CC-300,Asterline US Inc.,SRC-28240,Annual plan invoice — Eastbank Community Credit Union,d.kovalski,Corp. Controller (delegate)
+JE-2026-0221,2026-02-13,4000,Subscription Revenue,0.00,3106.00,CC-300,Asterline US Inc.,SRC-94481,Annual plan invoice — Eastbank Community Credit Union,d.kovalski,Corp. Controller (delegate)
+JE-2026-0099,2026-02-14,6300,Travel and Entertainment,34147.00,0.00,CC-310,Asterline US Inc.,SRC-55220,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0099,2026-02-14,1020,Money Market Sweep,0.00,34147.00,CC-310,Asterline US Inc.,SRC-86577,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0189,2026-02-14,6300,Travel and Entertainment,54845.00,0.00,CC-520,Asterline US Inc.,SRC-10457,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0189,2026-02-14,1020,Money Market Sweep,0.00,54845.00,CC-520,Asterline US Inc.,SRC-24034,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0251,2026-02-14,1100,Accounts Receivable — Trade,60670.00,0.00,CC-410,Asterline US Inc.,SRC-20109,Annual plan invoice — Tidewater Shipping Lines,m.diallo,Controller
+JE-2026-0251,2026-02-14,4000,Subscription Revenue,0.00,60670.00,CC-410,Asterline US Inc.,SRC-50657,Annual plan invoice — Tidewater Shipping Lines,m.diallo,Controller
+JE-2026-0298,2026-02-14,6600,Facilities and Rent,12780.00,0.00,CC-530,Asterline US Inc.,SRC-35173,Hub rent — Austin Hub,d.kovalski,Corp. Controller (delegate)
+JE-2026-0298,2026-02-14,2000,Accounts Payable — Trade,0.00,12780.00,CC-530,Asterline US Inc.,SRC-18610,Hub rent — Austin Hub,d.kovalski,Corp. Controller (delegate)
+JE-2026-0084,2026-02-15,6300,Travel and Entertainment,1167.00,0.00,CC-320,Asterline US Inc.,SRC-71988,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0084,2026-02-15,1020,Money Market Sweep,0.00,1167.00,CC-320,Asterline US Inc.,SRC-63222,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0135,2026-02-15,1500,Computer Equipment — Net,53284.00,0.00,CC-420,Asterline US Inc.,SRC-76506,Laptop refresh tranche — Keystone Audit LLP,d.kovalski,Controller
+JE-2026-0135,2026-02-15,2000,Accounts Payable — Trade,0.00,53284.00,CC-420,Asterline US Inc.,SRC-37219,Laptop refresh tranche — Keystone Audit LLP,d.kovalski,Controller
+JE-2026-0165,2026-02-15,1500,Computer Equipment — Net,53360.00,0.00,CC-550,Asterline US Inc.,SRC-94131,Laptop refresh tranche — Granite Facilities Group,m.diallo,Controller
+JE-2026-0165,2026-02-15,2000,Accounts Payable — Trade,0.00,53360.00,CC-550,Asterline US Inc.,SRC-24235,Laptop refresh tranche — Granite Facilities Group,m.diallo,Controller
+JE-2026-0187,2026-02-15,6400,Software Subscriptions,50417.00,0.00,CC-500,Asterline US Inc.,SRC-14586,SaaS subscription — Marlin Mobile Device Management,m.diallo,Corp. Controller (delegate)
+JE-2026-0187,2026-02-15,2000,Accounts Payable — Trade,0.00,50417.00,CC-500,Asterline US Inc.,SRC-90979,SaaS subscription — Marlin Mobile Device Management,m.diallo,Corp. Controller (delegate)
+JE-2026-0227,2026-02-15,4010,Usage Revenue — Pages and Queries,35307.00,0.00,CC-310,Asterline US Inc.,SRC-51167,Metered usage true-up — Golden Gate Transit Authority,s.marino,Controller
+JE-2026-0227,2026-02-15,1100,Accounts Receivable — Trade,0.00,35307.00,CC-310,Asterline US Inc.,SRC-55085,Metered usage true-up — Golden Gate Transit Authority,s.marino,Controller
+JE-2026-0271,2026-02-15,4000,Subscription Revenue,70444.00,0.00,CC-410,Asterline US Inc.,SRC-26610,Monthly subscription billing — MetroCare Clinics,r.abramson,Controller
+JE-2026-0271,2026-02-15,1020,Money Market Sweep,0.00,70444.00,CC-410,Asterline US Inc.,SRC-56135,Monthly subscription billing — MetroCare Clinics,r.abramson,Controller
+JE-2026-0299,2026-02-15,6500,Professional Fees — Legal and Audit,54656.00,0.00,CC-200,Asterline US Inc.,SRC-16054,Legal/audit fees — Atlas Translation Services,s.marino,Controller
+JE-2026-0299,2026-02-15,2000,Accounts Payable — Trade,0.00,54656.00,CC-200,Asterline US Inc.,SRC-79664,Legal/audit fees — Atlas Translation Services,s.marino,Controller
+JE-2026-0046,2026-02-17,4000,Subscription Revenue,58928.00,0.00,CC-250,Asterline US Inc.,SRC-25617,Monthly subscription billing — Cedarbrook Logistics,r.abramson,Corp. Controller (delegate)
+JE-2026-0046,2026-02-17,1020,Money Market Sweep,0.00,58928.00,CC-250,Asterline US Inc.,SRC-78939,Monthly subscription billing — Cedarbrook Logistics,r.abramson,Corp. Controller (delegate)
+JE-2026-0118,2026-02-17,6600,Facilities and Rent,27667.00,0.00,CC-430,Asterline US Inc.,SRC-16598,Hub rent — Seattle HQ,r.abramson,Controller
+JE-2026-0118,2026-02-17,2000,Accounts Payable — Trade,0.00,27667.00,CC-430,Asterline US Inc.,SRC-33247,Hub rent — Seattle HQ,r.abramson,Controller
+JE-2026-0155,2026-02-17,6000,Salaries and Wages,395541.00,0.00,CC-210,Asterline US Inc.,SRC-71172,Semi-monthly payroll accrual,s.marino,Controller
+JE-2026-0155,2026-02-17,2100,Accrued Payroll and Benefits,0.00,395541.00,CC-210,Asterline US Inc.,SRC-28115,Semi-monthly payroll accrual,s.marino,Controller
+JE-2026-0069,2026-02-18,6300,Travel and Entertainment,87663.00,0.00,CC-410,Asterline US Inc.,SRC-59164,T&E reimbursement batch,s.marino,Controller
+JE-2026-0069,2026-02-18,1020,Money Market Sweep,0.00,87663.00,CC-410,Asterline US Inc.,SRC-87254,T&E reimbursement batch,s.marino,Controller
+JE-2026-0072,2026-02-18,6900,Bad Debt Expense,36454.00,0.00,CC-100,Asterline US Inc.,SRC-69900,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0072,2026-02-18,1110,Allowance for Doubtful Accounts,0.00,36454.00,CC-100,Asterline US Inc.,SRC-29027,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0164,2026-02-18,6500,Professional Fees — Legal and Audit,68315.00,0.00,CC-210,Asterline US Inc.,SRC-60747,Legal/audit fees — Prairie State Courier,d.kovalski,Controller
+JE-2026-0164,2026-02-18,2000,Accounts Payable — Trade,0.00,68315.00,CC-210,Asterline US Inc.,SRC-42652,Legal/audit fees — Prairie State Courier,d.kovalski,Controller
+JE-2026-0040,2026-02-19,2200,Deferred Revenue — Subscriptions,43121.00,0.00,CC-300,Asterline US Inc.,SRC-35750,Monthly deferred revenue release,m.diallo,Controller
+JE-2026-0040,2026-02-19,4000,Subscription Revenue,0.00,43121.00,CC-300,Asterline US Inc.,SRC-73147,Monthly deferred revenue release,m.diallo,Controller
+JE-2026-0166,2026-02-19,4000,Subscription Revenue,78082.00,0.00,CC-410,Asterline US Inc.,SRC-31365,Monthly subscription billing — Quantia Capital Partners,s.marino,Controller
+JE-2026-0166,2026-02-19,1020,Money Market Sweep,0.00,78082.00,CC-410,Asterline US Inc.,SRC-40037,Monthly subscription billing — Quantia Capital Partners,s.marino,Controller
+JE-2026-0245,2026-02-19,6000,Salaries and Wages,348946.00,0.00,CC-310,Asterline US Inc.,SRC-68539,Semi-monthly payroll accrual,m.diallo,Controller
+JE-2026-0245,2026-02-19,2100,Accrued Payroll and Benefits,0.00,348946.00,CC-310,Asterline US Inc.,SRC-10179,Semi-monthly payroll accrual,m.diallo,Controller
+JE-2026-0266,2026-02-19,1100,Accounts Receivable — Trade,1766.00,0.00,CC-520,Asterline US Inc.,SRC-67998,Annual plan invoice — Sterling Wealth Advisors,d.kovalski,Controller
+JE-2026-0266,2026-02-19,4000,Subscription Revenue,0.00,1766.00,CC-520,Asterline US Inc.,SRC-56250,Annual plan invoice — Sterling Wealth Advisors,d.kovalski,Controller
+JE-2026-0279,2026-02-19,6300,Travel and Entertainment,57285.00,0.00,CC-240,Asterline US Inc.,SRC-34683,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0279,2026-02-19,1020,Money Market Sweep,0.00,57285.00,CC-240,Asterline US Inc.,SRC-35269,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0010,2026-02-20,2200,Deferred Revenue — Subscriptions,60507.00,0.00,CC-400,Asterline US Inc.,SRC-82040,Monthly deferred revenue release,s.marino,Controller
+JE-2026-0010,2026-02-20,4000,Subscription Revenue,0.00,60507.00,CC-400,Asterline US Inc.,SRC-27240,Monthly deferred revenue release,s.marino,Controller
+JE-2026-0160,2026-02-20,2200,Deferred Revenue — Subscriptions,43814.00,0.00,CC-230,Asterline US Inc.,SRC-79771,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0160,2026-02-20,4000,Subscription Revenue,0.00,43814.00,CC-230,Asterline US Inc.,SRC-99528,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0095,2026-02-21,6000,Salaries and Wages,389096.00,0.00,CC-240,Asterline US Inc.,SRC-16417,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0095,2026-02-21,2100,Accrued Payroll and Benefits,0.00,389096.00,CC-240,Asterline US Inc.,SRC-91486,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0215,2026-02-21,6000,Salaries and Wages,334875.00,0.00,CC-520,Asterline US Inc.,SRC-17531,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0215,2026-02-21,2100,Accrued Payroll and Benefits,0.00,334875.00,CC-520,Asterline US Inc.,SRC-96283,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0016,2026-02-22,4000,Subscription Revenue,87702.00,0.00,CC-200,Asterline US Inc.,SRC-45212,Monthly subscription billing — Summit Legal LLP,m.diallo,Controller
+JE-2026-0016,2026-02-22,1020,Money Market Sweep,0.00,87702.00,CC-200,Asterline US Inc.,SRC-64352,Monthly subscription billing — Summit Legal LLP,m.diallo,Controller
+JE-2026-0071,2026-02-22,1100,Accounts Receivable — Trade,5209.00,0.00,CC-220,Asterline US Inc.,SRC-47096,Annual plan invoice — Tidewater Shipping Lines,s.marino,Controller
+JE-2026-0071,2026-02-22,4000,Subscription Revenue,0.00,5209.00,CC-220,Asterline US Inc.,SRC-19733,Annual plan invoice — Tidewater Shipping Lines,s.marino,Controller
+JE-2026-0106,2026-02-22,4000,Subscription Revenue,57884.00,0.00,CC-100,Asterline US Inc.,SRC-85858,Monthly subscription billing — Cedarbrook Logistics,r.abramson,Controller
+JE-2026-0106,2026-02-22,1020,Money Market Sweep,0.00,57884.00,CC-100,Asterline US Inc.,SRC-52942,Monthly subscription billing — Cedarbrook Logistics,r.abramson,Controller
+JE-2026-0192,2026-02-22,6900,Bad Debt Expense,57191.00,0.00,CC-500,Asterline US Inc.,SRC-36339,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0192,2026-02-22,1110,Allowance for Doubtful Accounts,0.00,57191.00,CC-500,Asterline US Inc.,SRC-23390,Allowance provision (0.4% revenue policy),r.abramson,Controller
+JE-2026-0197,2026-02-22,4010,Usage Revenue — Pages and Queries,87889.00,0.00,CC-250,Asterline US Inc.,SRC-83360,Metered usage true-up — Atlas Freight Systems,s.marino,Corp. Controller (delegate)
+JE-2026-0197,2026-02-22,1100,Accounts Receivable — Trade,0.00,87889.00,CC-250,Asterline US Inc.,SRC-12682,Metered usage true-up — Atlas Freight Systems,s.marino,Corp. Controller (delegate)
+JE-2026-0211,2026-02-22,4000,Subscription Revenue,63458.00,0.00,CC-300,Asterline US Inc.,SRC-57862,Monthly subscription billing — Sunridge Solar Installers,m.diallo,Controller
+JE-2026-0211,2026-02-22,1020,Money Market Sweep,0.00,63458.00,CC-300,Asterline US Inc.,SRC-25589,Monthly subscription billing — Sunridge Solar Installers,m.diallo,Controller
+JE-2026-0002,2026-02-23,4010,Usage Revenue — Pages and Queries,54430.00,0.00,CC-300,Asterline US Inc.,SRC-37822,Metered usage true-up — Granite Peak Resorts,r.abramson,Corp. Controller (delegate)
+JE-2026-0002,2026-02-23,1100,Accounts Receivable — Trade,0.00,54430.00,CC-300,Asterline US Inc.,SRC-81493,Metered usage true-up — Granite Peak Resorts,r.abramson,Corp. Controller (delegate)
+JE-2026-0054,2026-02-23,6300,Travel and Entertainment,820.00,0.00,CC-520,Asterline US Inc.,SRC-55743,T&E reimbursement batch,r.abramson,Corp. Controller (delegate)
+JE-2026-0054,2026-02-23,1020,Money Market Sweep,0.00,820.00,CC-520,Asterline US Inc.,SRC-90308,T&E reimbursement batch,r.abramson,Corp. Controller (delegate)
+JE-2026-0220,2026-02-23,2200,Deferred Revenue — Subscriptions,35060.00,0.00,CC-530,Asterline US Inc.,SRC-56270,Monthly deferred revenue release,s.marino,Controller
+JE-2026-0220,2026-02-23,4000,Subscription Revenue,0.00,35060.00,CC-530,Asterline US Inc.,SRC-53471,Monthly deferred revenue release,s.marino,Controller
+JE-2026-0049,2026-02-24,5010,Cost of Revenue — OCR and Vision,6377.00,0.00,CC-110,Asterline US Inc.,SRC-93588,OCR/vision provider consumption — Cedar Point Security Guards,d.kovalski,Controller
+JE-2026-0049,2026-02-24,2000,Accounts Payable — Trade,0.00,6377.00,CC-110,Asterline US Inc.,SRC-45691,OCR/vision provider consumption — Cedar Point Security Guards,d.kovalski,Controller
+JE-2026-0152,2026-02-24,4010,Usage Revenue — Pages and Queries,25197.00,0.00,CC-410,Asterline US Inc.,SRC-80443,Metered usage true-up — Eastbank Community Credit Union,r.abramson,Controller
+JE-2026-0152,2026-02-24,1100,Accounts Receivable — Trade,0.00,25197.00,CC-410,Asterline US Inc.,SRC-93850,Metered usage true-up — Eastbank Community Credit Union,r.abramson,Controller
+JE-2026-0168,2026-02-24,5000,Cost of Revenue — Cloud Hosting,88068.00,0.00,CC-560,Asterline US Inc.,SRC-72222,Cloud hosting accrual (provider invoice est.),d.kovalski,Controller
+JE-2026-0168,2026-02-24,2000,Accounts Payable — Trade,0.00,88068.00,CC-560,Asterline US Inc.,SRC-97839,Cloud hosting accrual (provider invoice est.),d.kovalski,Controller
+JE-2026-0178,2026-02-24,6600,Facilities and Rent,43789.00,0.00,CC-220,Asterline US Inc.,SRC-27549,Hub rent — Seattle HQ,m.diallo,Controller
+JE-2026-0178,2026-02-24,2000,Accounts Payable — Trade,0.00,43789.00,CC-220,Asterline US Inc.,SRC-67869,Hub rent — Seattle HQ,m.diallo,Controller
+JE-2026-0184,2026-02-24,5010,Cost of Revenue — OCR and Vision,26119.00,0.00,CC-250,Asterline US Inc.,SRC-47110,OCR/vision provider consumption — MetroFleet Vehicle Leasing,m.diallo,Corp. Controller (delegate)
+JE-2026-0184,2026-02-24,2000,Accounts Payable — Trade,0.00,26119.00,CC-250,Asterline US Inc.,SRC-78015,OCR/vision provider consumption — MetroFleet Vehicle Leasing,m.diallo,Corp. Controller (delegate)
+JE-2026-0001,2026-02-25,4000,Subscription Revenue,71170.00,0.00,CC-550,Asterline US Inc.,SRC-78204,Monthly subscription billing — Cobalt Manufacturing Co.,s.marino,Controller
+JE-2026-0001,2026-02-25,1020,Money Market Sweep,0.00,71170.00,CC-550,Asterline US Inc.,SRC-73889,Monthly subscription billing — Cobalt Manufacturing Co.,s.marino,Controller
+JE-2026-0064,2026-02-25,5010,Cost of Revenue — OCR and Vision,64780.00,0.00,CC-240,Asterline US Inc.,SRC-37943,OCR/vision provider consumption — Brightpath Recruiting,m.diallo,Controller
+JE-2026-0064,2026-02-25,2000,Accounts Payable — Trade,0.00,64780.00,CC-240,Asterline US Inc.,SRC-67697,OCR/vision provider consumption — Brightpath Recruiting,m.diallo,Controller
+JE-2026-0067,2026-02-25,6400,Software Subscriptions,46283.00,0.00,CC-320,Asterline US Inc.,SRC-54107,SaaS subscription — Pinecrest Office Supply Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0067,2026-02-25,2000,Accounts Payable — Trade,0.00,46283.00,CC-320,Asterline US Inc.,SRC-69553,SaaS subscription — Pinecrest Office Supply Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0014,2026-02-26,6500,Professional Fees — Legal and Audit,28702.00,0.00,CC-550,Asterline US Inc.,SRC-19656,Legal/audit fees — Beacon Cloud Backup,d.kovalski,Controller
+JE-2026-0014,2026-02-26,2000,Accounts Payable — Trade,0.00,28702.00,CC-550,Asterline US Inc.,SRC-62438,Legal/audit fees — Beacon Cloud Backup,d.kovalski,Controller
+JE-2026-0081,2026-02-26,6010,Payroll Taxes and Benefits,13205.00,0.00,CC-510,Asterline US Inc.,SRC-39291,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0081,2026-02-26,2110,Payroll Taxes Payable,0.00,13205.00,CC-510,Asterline US Inc.,SRC-33686,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0163,2026-02-26,6600,Facilities and Rent,34981.00,0.00,CC-420,Asterline US Inc.,SRC-70207,Hub rent — Seattle HQ,m.diallo,Controller
+JE-2026-0163,2026-02-26,2000,Accounts Payable — Trade,0.00,34981.00,CC-420,Asterline US Inc.,SRC-98606,Hub rent — Seattle HQ,m.diallo,Controller
+JE-2026-0274,2026-02-26,5010,Cost of Revenue — OCR and Vision,62345.00,0.00,CC-400,Asterline US Inc.,SRC-79894,OCR/vision provider consumption — Willow Bend Landscaping,m.diallo,Controller
+JE-2026-0274,2026-02-26,2000,Accounts Payable — Trade,0.00,62345.00,CC-400,Asterline US Inc.,SRC-41313,OCR/vision provider consumption — Willow Bend Landscaping,m.diallo,Controller
+JE-2026-0309,2026-02-26,6300,Travel and Entertainment,81380.00,0.00,CC-300,Asterline US Inc.,SRC-97527,T&E reimbursement batch,d.kovalski,Corp. Controller (delegate)
+JE-2026-0309,2026-02-26,1020,Money Market Sweep,0.00,81380.00,CC-300,Asterline US Inc.,SRC-46307,T&E reimbursement batch,d.kovalski,Corp. Controller (delegate)
+JE-2026-0020,2026-02-27,6000,Salaries and Wages,360011.00,0.00,CC-510,Asterline US Inc.,SRC-70101,Semi-monthly payroll accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0020,2026-02-27,2100,Accrued Payroll and Benefits,0.00,360011.00,CC-510,Asterline US Inc.,SRC-55970,Semi-monthly payroll accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0025,2026-02-27,2200,Deferred Revenue — Subscriptions,1426.00,0.00,CC-330,Asterline US Inc.,SRC-22832,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0025,2026-02-27,4000,Subscription Revenue,0.00,1426.00,CC-330,Asterline US Inc.,SRC-71581,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0145,2026-02-27,2200,Deferred Revenue — Subscriptions,13373.00,0.00,CC-210,Asterline US Inc.,SRC-68024,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0145,2026-02-27,4000,Subscription Revenue,0.00,13373.00,CC-210,Asterline US Inc.,SRC-91616,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0217,2026-02-27,6400,Software Subscriptions,29020.00,0.00,CC-410,Asterline US Inc.,SRC-60822,SaaS subscription — Keystone Audit LLP,s.marino,Corp. Controller (delegate)
+JE-2026-0217,2026-02-27,2000,Accounts Payable — Trade,0.00,29020.00,CC-410,Asterline US Inc.,SRC-32835,SaaS subscription — Keystone Audit LLP,s.marino,Corp. Controller (delegate)
+JE-2026-0291,2026-02-27,6010,Payroll Taxes and Benefits,85815.00,0.00,CC-550,Asterline US Inc.,SRC-14290,Employer taxes and benefits accrual,m.diallo,Controller
+JE-2026-0291,2026-02-27,2110,Payroll Taxes Payable,0.00,85815.00,CC-550,Asterline US Inc.,SRC-55503,Employer taxes and benefits accrual,m.diallo,Controller
+JE-2026-0242,2026-02-28,4010,Usage Revenue — Pages and Queries,21025.00,0.00,CC-250,Asterline US Inc.,SRC-97007,Metered usage true-up — Atlas Freight Systems,d.kovalski,Controller
+JE-2026-0242,2026-02-28,1100,Accounts Receivable — Trade,0.00,21025.00,CC-250,Asterline US Inc.,SRC-12208,Metered usage true-up — Atlas Freight Systems,d.kovalski,Controller
+JE-2026-0115,2026-03-01,2200,Deferred Revenue — Subscriptions,21605.00,0.00,CC-300,Asterline US Inc.,SRC-31333,Monthly deferred revenue release,s.marino,Corp. Controller (delegate)
+JE-2026-0115,2026-03-01,4000,Subscription Revenue,0.00,21605.00,CC-300,Asterline US Inc.,SRC-69671,Monthly deferred revenue release,s.marino,Corp. Controller (delegate)
+JE-2026-0116,2026-03-01,1100,Accounts Receivable — Trade,86551.00,0.00,CC-330,Asterline US Inc.,SRC-79824,Annual plan invoice — Bluepeak Retail Group,r.abramson,Corp. Controller (delegate)
+JE-2026-0116,2026-03-01,4000,Subscription Revenue,0.00,86551.00,CC-330,Asterline US Inc.,SRC-16063,Annual plan invoice — Bluepeak Retail Group,r.abramson,Corp. Controller (delegate)
+JE-2026-0004,2026-03-02,5010,Cost of Revenue — OCR and Vision,73052.00,0.00,CC-500,Asterline US Inc.,SRC-66838,OCR/vision provider consumption — Ironhorse Hardware VAR,m.diallo,Controller
+JE-2026-0004,2026-03-02,2000,Accounts Payable — Trade,0.00,73052.00,CC-500,Asterline US Inc.,SRC-38092,OCR/vision provider consumption — Ironhorse Hardware VAR,m.diallo,Controller
+JE-2026-0052,2026-03-02,6400,Software Subscriptions,63962.00,0.00,CC-220,Asterline US Inc.,SRC-50959,SaaS subscription — Cedar Point Security Guards,d.kovalski,Controller
+JE-2026-0052,2026-03-02,2000,Accounts Payable — Trade,0.00,63962.00,CC-220,Asterline US Inc.,SRC-11549,SaaS subscription — Cedar Point Security Guards,d.kovalski,Controller
+JE-2026-0138,2026-03-02,5000,Cost of Revenue — Cloud Hosting,3161.00,0.00,CC-530,Asterline US Inc.,SRC-46036,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0138,2026-03-02,2000,Accounts Payable — Trade,0.00,3161.00,CC-530,Asterline US Inc.,SRC-48090,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0264,2026-03-02,6300,Travel and Entertainment,23568.00,0.00,CC-210,Asterline US Inc.,SRC-10948,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0264,2026-03-02,1020,Money Market Sweep,0.00,23568.00,CC-210,Asterline US Inc.,SRC-36931,T&E reimbursement batch,r.abramson,Controller
+JE-2026-0273,2026-03-02,5000,Cost of Revenue — Cloud Hosting,7730.00,0.00,CC-120,Asterline US Inc.,SRC-48752,Cloud hosting accrual (provider invoice est.),m.diallo,Controller
+JE-2026-0273,2026-03-02,2000,Accounts Payable — Trade,0.00,7730.00,CC-120,Asterline US Inc.,SRC-92279,Cloud hosting accrual (provider invoice est.),m.diallo,Controller
+JE-2026-0087,2026-03-03,6900,Bad Debt Expense,5578.00,0.00,CC-220,Asterline US Inc.,SRC-96154,Allowance provision (0.4% revenue policy),d.kovalski,Corp. Controller (delegate)
+JE-2026-0087,2026-03-03,1110,Allowance for Doubtful Accounts,0.00,5578.00,CC-220,Asterline US Inc.,SRC-57134,Allowance provision (0.4% revenue policy),d.kovalski,Corp. Controller (delegate)
+JE-2026-0102,2026-03-03,6900,Bad Debt Expense,69322.00,0.00,CC-230,Asterline US Inc.,SRC-71031,Allowance provision (0.4% revenue policy),m.diallo,Corp. Controller (delegate)
+JE-2026-0102,2026-03-03,1110,Allowance for Doubtful Accounts,0.00,69322.00,CC-230,Asterline US Inc.,SRC-10307,Allowance provision (0.4% revenue policy),m.diallo,Corp. Controller (delegate)
+JE-2026-0122,2026-03-03,4010,Usage Revenue — Pages and Queries,37774.00,0.00,CC-210,Asterline US Inc.,SRC-51877,Metered usage true-up — Ironclad Construction Group,m.diallo,Corp. Controller (delegate)
+JE-2026-0122,2026-03-03,1100,Accounts Receivable — Trade,0.00,37774.00,CC-210,Asterline US Inc.,SRC-78584,Metered usage true-up — Ironclad Construction Group,m.diallo,Corp. Controller (delegate)
+JE-2026-0169,2026-03-03,5010,Cost of Revenue — OCR and Vision,39373.00,0.00,CC-520,Asterline US Inc.,SRC-51914,OCR/vision provider consumption — SilverScreen AV Rentals,r.abramson,Controller
+JE-2026-0169,2026-03-03,2000,Accounts Payable — Trade,0.00,39373.00,CC-520,Asterline US Inc.,SRC-12968,OCR/vision provider consumption — SilverScreen AV Rentals,r.abramson,Controller
+JE-2026-0203,2026-03-03,6200,Marketing Programs,66608.00,0.00,CC-300,Asterline US Inc.,SRC-29392,Campaign spend — demand generation,r.abramson,Controller
+JE-2026-0203,2026-03-03,2000,Accounts Payable — Trade,0.00,66608.00,CC-300,Asterline US Inc.,SRC-99234,Campaign spend — demand generation,r.abramson,Controller
+JE-2026-0208,2026-03-03,6600,Facilities and Rent,55196.00,0.00,CC-100,Asterline US Inc.,SRC-33171,Hub rent — Seattle HQ,d.kovalski,Controller
+JE-2026-0208,2026-03-03,2000,Accounts Payable — Trade,0.00,55196.00,CC-100,Asterline US Inc.,SRC-44285,Hub rent — Seattle HQ,d.kovalski,Controller
+JE-2026-0236,2026-03-04,1100,Accounts Receivable — Trade,13258.00,0.00,CC-430,Asterline US Inc.,SRC-83234,Annual plan invoice — Granite Peak Resorts,d.kovalski,Controller
+JE-2026-0236,2026-03-04,4000,Subscription Revenue,0.00,13258.00,CC-430,Asterline US Inc.,SRC-95114,Annual plan invoice — Granite Peak Resorts,d.kovalski,Controller
+JE-2026-0023,2026-03-05,6200,Marketing Programs,53308.00,0.00,CC-330,Asterline US Inc.,SRC-76634,Campaign spend — events,s.marino,Corp. Controller (delegate)
+JE-2026-0023,2026-03-05,2000,Accounts Payable — Trade,0.00,53308.00,CC-330,Asterline US Inc.,SRC-57102,Campaign spend — events,s.marino,Corp. Controller (delegate)
+JE-2026-0181,2026-03-05,4000,Subscription Revenue,67778.00,0.00,CC-210,Asterline US Inc.,SRC-31680,Monthly subscription billing — Willow Creek Senior Living,r.abramson,Corp. Controller (delegate)
+JE-2026-0181,2026-03-05,1020,Money Market Sweep,0.00,67778.00,CC-210,Asterline US Inc.,SRC-12943,Monthly subscription billing — Willow Creek Senior Living,r.abramson,Corp. Controller (delegate)
+JE-2026-0223,2026-03-05,6600,Facilities and Rent,64854.00,0.00,CC-230,Asterline US Inc.,SRC-51819,Hub rent — Austin Hub,s.marino,Controller
+JE-2026-0223,2026-03-05,2000,Accounts Payable — Trade,0.00,64854.00,CC-230,Asterline US Inc.,SRC-11372,Hub rent — Austin Hub,s.marino,Controller
+JE-2026-0295,2026-03-05,2200,Deferred Revenue — Subscriptions,36705.00,0.00,CC-320,Asterline US Inc.,SRC-12310,Monthly deferred revenue release,d.kovalski,Corp. Controller (delegate)
+JE-2026-0295,2026-03-05,4000,Subscription Revenue,0.00,36705.00,CC-320,Asterline US Inc.,SRC-57130,Monthly deferred revenue release,d.kovalski,Corp. Controller (delegate)
+JE-2026-0042,2026-03-06,6900,Bad Debt Expense,91983.00,0.00,CC-210,Asterline US Inc.,SRC-60490,Allowance provision (0.4% revenue policy),d.kovalski,Controller
+JE-2026-0042,2026-03-06,1110,Allowance for Doubtful Accounts,0.00,91983.00,CC-210,Asterline US Inc.,SRC-54726,Allowance provision (0.4% revenue policy),d.kovalski,Controller
+JE-2026-0209,2026-03-06,6500,Professional Fees — Legal and Audit,89892.00,0.00,CC-200,Asterline US Inc.,SRC-72740,Legal/audit fees — Sentinel Endpoint Security,d.kovalski,Corp. Controller (delegate)
+JE-2026-0209,2026-03-06,2000,Accounts Payable — Trade,0.00,89892.00,CC-200,Asterline US Inc.,SRC-69074,Legal/audit fees — Sentinel Endpoint Security,d.kovalski,Corp. Controller (delegate)
+JE-2026-0141,2026-03-07,6010,Payroll Taxes and Benefits,66570.00,0.00,CC-210,Asterline US Inc.,SRC-68555,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0141,2026-03-07,2110,Payroll Taxes Payable,0.00,66570.00,CC-210,Asterline US Inc.,SRC-58090,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0297,2026-03-07,6900,Bad Debt Expense,8168.00,0.00,CC-410,Asterline US Inc.,SRC-86832,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0297,2026-03-07,1110,Allowance for Doubtful Accounts,0.00,8168.00,CC-410,Asterline US Inc.,SRC-53286,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0307,2026-03-07,6400,Software Subscriptions,39906.00,0.00,CC-120,Asterline US Inc.,SRC-90488,SaaS subscription — Bluefin Analytics Consulting,m.diallo,Controller
+JE-2026-0307,2026-03-07,2000,Accounts Payable — Trade,0.00,39906.00,CC-120,Asterline US Inc.,SRC-30051,SaaS subscription — Bluefin Analytics Consulting,m.diallo,Controller
+JE-2026-0035,2026-03-08,6000,Salaries and Wages,378768.00,0.00,CC-520,Asterline US Inc.,SRC-21298,Semi-monthly payroll accrual,d.kovalski,Controller
+JE-2026-0035,2026-03-08,2100,Accrued Payroll and Benefits,0.00,378768.00,CC-520,Asterline US Inc.,SRC-69074,Semi-monthly payroll accrual,d.kovalski,Controller
+JE-2026-0048,2026-03-08,5000,Cost of Revenue — Cloud Hosting,62380.00,0.00,CC-320,Asterline US Inc.,SRC-93184,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0048,2026-03-08,2000,Accounts Payable — Trade,0.00,62380.00,CC-320,Asterline US Inc.,SRC-58109,Cloud hosting accrual (provider invoice est.),r.abramson,Corp. Controller (delegate)
+JE-2026-0105,2026-03-08,1500,Computer Equipment — Net,70560.00,0.00,CC-200,Asterline US Inc.,SRC-36173,Laptop refresh tranche — Marlin Mobile Device Management,d.kovalski,Corp. Controller (delegate)
+JE-2026-0105,2026-03-08,2000,Accounts Payable — Trade,0.00,70560.00,CC-200,Asterline US Inc.,SRC-31169,Laptop refresh tranche — Marlin Mobile Device Management,d.kovalski,Corp. Controller (delegate)
+JE-2026-0241,2026-03-08,4000,Subscription Revenue,66461.00,0.00,CC-250,Asterline US Inc.,SRC-71013,Monthly subscription billing — MetroCare Clinics,r.abramson,Corp. Controller (delegate)
+JE-2026-0241,2026-03-08,1020,Money Market Sweep,0.00,66461.00,CC-250,Asterline US Inc.,SRC-49705,Monthly subscription billing — MetroCare Clinics,r.abramson,Corp. Controller (delegate)
+JE-2026-0272,2026-03-08,4010,Usage Revenue — Pages and Queries,91432.00,0.00,CC-510,Asterline US Inc.,SRC-89766,Metered usage true-up — Polaris Satellite Services,d.kovalski,Controller
+JE-2026-0272,2026-03-08,1100,Accounts Receivable — Trade,0.00,91432.00,CC-510,Asterline US Inc.,SRC-87561,Metered usage true-up — Polaris Satellite Services,d.kovalski,Controller
+JE-2026-0090,2026-03-09,1500,Computer Equipment — Net,90898.00,0.00,CC-330,Asterline US Inc.,SRC-91509,Laptop refresh tranche — Bluefin Analytics Consulting,s.marino,Corp. Controller (delegate)
+JE-2026-0090,2026-03-09,2000,Accounts Payable — Trade,0.00,90898.00,CC-330,Asterline US Inc.,SRC-95387,Laptop refresh tranche — Bluefin Analytics Consulting,s.marino,Corp. Controller (delegate)
+JE-2026-0129,2026-03-09,6300,Travel and Entertainment,23508.00,0.00,CC-230,Asterline US Inc.,SRC-29616,T&E reimbursement batch,d.kovalski,Corp. Controller (delegate)
+JE-2026-0129,2026-03-09,1020,Money Market Sweep,0.00,23508.00,CC-230,Asterline US Inc.,SRC-71894,T&E reimbursement batch,d.kovalski,Corp. Controller (delegate)
+JE-2026-0156,2026-03-09,6010,Payroll Taxes and Benefits,88299.00,0.00,CC-310,Asterline US Inc.,SRC-36351,Employer taxes and benefits accrual,s.marino,Controller
+JE-2026-0156,2026-03-09,2110,Payroll Taxes Payable,0.00,88299.00,CC-310,Asterline US Inc.,SRC-81285,Employer taxes and benefits accrual,s.marino,Controller
+JE-2026-0088,2026-03-10,6600,Facilities and Rent,70613.00,0.00,CC-310,Asterline US Inc.,SRC-31907,Hub rent — Austin Hub,d.kovalski,Controller
+JE-2026-0088,2026-03-10,2000,Accounts Payable — Trade,0.00,70613.00,CC-310,Asterline US Inc.,SRC-15166,Hub rent — Austin Hub,d.kovalski,Controller
+JE-2026-0108,2026-03-10,5000,Cost of Revenue — Cloud Hosting,5756.00,0.00,CC-210,Asterline US Inc.,SRC-77219,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0108,2026-03-10,2000,Accounts Payable — Trade,0.00,5756.00,CC-210,Asterline US Inc.,SRC-36176,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0268,2026-03-10,6600,Facilities and Rent,70845.00,0.00,CC-530,Asterline US Inc.,SRC-59791,Hub rent — Austin Hub,s.marino,Corp. Controller (delegate)
+JE-2026-0268,2026-03-10,2000,Accounts Payable — Trade,0.00,70845.00,CC-530,Asterline US Inc.,SRC-59411,Hub rent — Austin Hub,s.marino,Corp. Controller (delegate)
+JE-2026-0019,2026-03-11,5010,Cost of Revenue — OCR and Vision,27002.00,0.00,CC-540,Asterline US Inc.,SRC-44017,OCR/vision provider consumption — Pinecrest Office Supply Co.,r.abramson,Corp. Controller (delegate)
+JE-2026-0019,2026-03-11,2000,Accounts Payable — Trade,0.00,27002.00,CC-540,Asterline US Inc.,SRC-54616,OCR/vision provider consumption — Pinecrest Office Supply Co.,r.abramson,Corp. Controller (delegate)
+JE-2026-0162,2026-03-11,6900,Bad Debt Expense,4756.00,0.00,CC-510,Asterline US Inc.,SRC-12566,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0162,2026-03-11,1110,Allowance for Doubtful Accounts,0.00,4756.00,CC-510,Asterline US Inc.,SRC-87472,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0175,2026-03-11,2200,Deferred Revenue — Subscriptions,7754.00,0.00,CC-320,Asterline US Inc.,SRC-78537,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0175,2026-03-11,4000,Subscription Revenue,0.00,7754.00,CC-320,Asterline US Inc.,SRC-50871,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0233,2026-03-11,6200,Marketing Programs,64283.00,0.00,CC-230,Asterline US Inc.,SRC-86005,Campaign spend — events,m.diallo,Controller
+JE-2026-0233,2026-03-11,2000,Accounts Payable — Trade,0.00,64283.00,CC-230,Asterline US Inc.,SRC-59129,Campaign spend — events,m.diallo,Controller
+JE-2026-0043,2026-03-12,6600,Facilities and Rent,30454.00,0.00,CC-110,Asterline US Inc.,SRC-13269,Hub rent — Seattle HQ,s.marino,Controller
+JE-2026-0043,2026-03-12,2000,Accounts Payable — Trade,0.00,30454.00,CC-110,Asterline US Inc.,SRC-22849,Hub rent — Seattle HQ,s.marino,Controller
+JE-2026-0045,2026-03-12,1500,Computer Equipment — Net,79773.00,0.00,CC-500,Asterline US Inc.,SRC-52442,Laptop refresh tranche — SilverScreen AV Rentals,m.diallo,Corp. Controller (delegate)
+JE-2026-0045,2026-03-12,2000,Accounts Payable — Trade,0.00,79773.00,CC-500,Asterline US Inc.,SRC-26309,Laptop refresh tranche — SilverScreen AV Rentals,m.diallo,Corp. Controller (delegate)
+JE-2026-0055,2026-03-12,2200,Deferred Revenue — Subscriptions,82429.00,0.00,CC-220,Asterline US Inc.,SRC-65866,Monthly deferred revenue release,d.kovalski,Controller
+JE-2026-0055,2026-03-12,4000,Subscription Revenue,0.00,82429.00,CC-220,Asterline US Inc.,SRC-45380,Monthly deferred revenue release,d.kovalski,Controller
+JE-2026-0074,2026-03-12,6500,Professional Fees — Legal and Audit,49397.00,0.00,CC-550,Asterline US Inc.,SRC-77689,Legal/audit fees — Pinecrest Office Supply Co.,s.marino,Controller
+JE-2026-0074,2026-03-12,2000,Accounts Payable — Trade,0.00,49397.00,CC-550,Asterline US Inc.,SRC-74409,Legal/audit fees — Pinecrest Office Supply Co.,s.marino,Controller
+JE-2026-0085,2026-03-12,2200,Deferred Revenue — Subscriptions,39815.00,0.00,CC-500,Asterline US Inc.,SRC-18874,Monthly deferred revenue release,r.abramson,Controller
+JE-2026-0085,2026-03-12,4000,Subscription Revenue,0.00,39815.00,CC-500,Asterline US Inc.,SRC-20025,Monthly deferred revenue release,r.abramson,Controller
+JE-2026-0193,2026-03-12,6600,Facilities and Rent,15390.00,0.00,CC-110,Asterline US Inc.,SRC-22249,Hub rent — Toronto Hub,r.abramson,Corp. Controller (delegate)
+JE-2026-0193,2026-03-12,2000,Accounts Payable — Trade,0.00,15390.00,CC-110,Asterline US Inc.,SRC-71218,Hub rent — Toronto Hub,r.abramson,Corp. Controller (delegate)
+JE-2026-0248,2026-03-12,6200,Marketing Programs,49033.00,0.00,CC-510,Asterline US Inc.,SRC-92999,Campaign spend — demand generation,d.kovalski,Corp. Controller (delegate)
+JE-2026-0248,2026-03-12,2000,Accounts Payable — Trade,0.00,49033.00,CC-510,Asterline US Inc.,SRC-80285,Campaign spend — demand generation,d.kovalski,Corp. Controller (delegate)
+JE-2026-0021,2026-03-13,6010,Payroll Taxes and Benefits,54172.00,0.00,CC-540,Asterline US Inc.,SRC-33078,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0021,2026-03-13,2110,Payroll Taxes Payable,0.00,54172.00,CC-540,Asterline US Inc.,SRC-69392,Employer taxes and benefits accrual,r.abramson,Corp. Controller (delegate)
+JE-2026-0047,2026-03-13,4010,Usage Revenue — Pages and Queries,90123.00,0.00,CC-120,Asterline US Inc.,SRC-89158,Metered usage true-up — Lakeside Education Trust,d.kovalski,Controller
+JE-2026-0047,2026-03-13,1100,Accounts Receivable — Trade,0.00,90123.00,CC-120,Asterline US Inc.,SRC-69832,Metered usage true-up — Lakeside Education Trust,d.kovalski,Controller
+JE-2026-0219,2026-03-13,6300,Travel and Entertainment,57579.00,0.00,CC-540,Asterline US Inc.,SRC-21163,T&E reimbursement batch,m.diallo,Corp. Controller (delegate)
+JE-2026-0219,2026-03-13,1020,Money Market Sweep,0.00,57579.00,CC-540,Asterline US Inc.,SRC-19876,T&E reimbursement batch,m.diallo,Corp. Controller (delegate)
+JE-2026-0249,2026-03-13,6300,Travel and Entertainment,82394.00,0.00,CC-540,Asterline US Inc.,SRC-42460,T&E reimbursement batch,d.kovalski,Controller
+JE-2026-0249,2026-03-13,1020,Money Market Sweep,0.00,82394.00,CC-540,Asterline US Inc.,SRC-88943,T&E reimbursement batch,d.kovalski,Controller
+JE-2026-0301,2026-03-13,4000,Subscription Revenue,61702.00,0.00,CC-120,Asterline US Inc.,SRC-97217,Monthly subscription billing — Eastbank Community Credit Union,r.abramson,Corp. Controller (delegate)
+JE-2026-0301,2026-03-13,1020,Money Market Sweep,0.00,61702.00,CC-120,Asterline US Inc.,SRC-47295,Monthly subscription billing — Eastbank Community Credit Union,r.abramson,Corp. Controller (delegate)
+JE-2026-0024,2026-03-14,6300,Travel and Entertainment,84104.00,0.00,CC-230,Asterline US Inc.,SRC-91025,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0024,2026-03-14,1020,Money Market Sweep,0.00,84104.00,CC-230,Asterline US Inc.,SRC-95015,T&E reimbursement batch,s.marino,Corp. Controller (delegate)
+JE-2026-0137,2026-03-14,4010,Usage Revenue — Pages and Queries,75521.00,0.00,CC-410,Asterline US Inc.,SRC-44467,Metered usage true-up — Cedarbrook Logistics,d.kovalski,Corp. Controller (delegate)
+JE-2026-0137,2026-03-14,1100,Accounts Receivable — Trade,0.00,75521.00,CC-410,Asterline US Inc.,SRC-78564,Metered usage true-up — Cedarbrook Logistics,d.kovalski,Corp. Controller (delegate)
+JE-2026-0210,2026-03-14,1500,Computer Equipment — Net,28156.00,0.00,CC-310,Asterline US Inc.,SRC-56791,Laptop refresh tranche — Foundry Coffee Roasters,r.abramson,Controller
+JE-2026-0210,2026-03-14,2000,Accounts Payable — Trade,0.00,28156.00,CC-310,Asterline US Inc.,SRC-95089,Laptop refresh tranche — Foundry Coffee Roasters,r.abramson,Controller
+JE-2026-0237,2026-03-14,6900,Bad Debt Expense,14296.00,0.00,CC-120,Asterline US Inc.,SRC-40456,Allowance provision (0.4% revenue policy),r.abramson,Corp. Controller (delegate)
+JE-2026-0237,2026-03-14,1110,Allowance for Doubtful Accounts,0.00,14296.00,CC-120,Asterline US Inc.,SRC-47544,Allowance provision (0.4% revenue policy),r.abramson,Corp. Controller (delegate)
+JE-2026-0012,2026-03-15,6900,Bad Debt Expense,54776.00,0.00,CC-530,Asterline US Inc.,SRC-48580,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0012,2026-03-15,1110,Allowance for Doubtful Accounts,0.00,54776.00,CC-530,Asterline US Inc.,SRC-72609,Allowance provision (0.4% revenue policy),s.marino,Controller
+JE-2026-0066,2026-03-16,6010,Payroll Taxes and Benefits,41400.00,0.00,CC-560,Asterline US Inc.,SRC-97061,Employer taxes and benefits accrual,m.diallo,Controller
+JE-2026-0066,2026-03-16,2110,Payroll Taxes Payable,0.00,41400.00,CC-560,Asterline US Inc.,SRC-25747,Employer taxes and benefits accrual,m.diallo,Controller
+JE-2026-0078,2026-03-16,5000,Cost of Revenue — Cloud Hosting,81904.00,0.00,CC-210,Asterline US Inc.,SRC-91063,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0078,2026-03-16,2000,Accounts Payable — Trade,0.00,81904.00,CC-210,Asterline US Inc.,SRC-84840,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0098,2026-03-16,6200,Marketing Programs,53727.00,0.00,CC-320,Asterline US Inc.,SRC-15827,Campaign spend — brand refresh,m.diallo,Controller
+JE-2026-0098,2026-03-16,2000,Accounts Payable — Trade,0.00,53727.00,CC-320,Asterline US Inc.,SRC-12381,Campaign spend — brand refresh,m.diallo,Controller
+JE-2026-0121,2026-03-16,4000,Subscription Revenue,47715.00,0.00,CC-120,Asterline US Inc.,SRC-28062,Monthly subscription billing — Redrock Mining Holdings,m.diallo,Controller
+JE-2026-0121,2026-03-16,1020,Money Market Sweep,0.00,47715.00,CC-120,Asterline US Inc.,SRC-14125,Monthly subscription billing — Redrock Mining Holdings,m.diallo,Controller
+JE-2026-0259,2026-03-16,5010,Cost of Revenue — OCR and Vision,28420.00,0.00,CC-500,Asterline US Inc.,SRC-26984,OCR/vision provider consumption — Bluefin Analytics Consulting,m.diallo,Controller
+JE-2026-0259,2026-03-16,2000,Accounts Payable — Trade,0.00,28420.00,CC-500,Asterline US Inc.,SRC-96776,OCR/vision provider consumption — Bluefin Analytics Consulting,m.diallo,Controller
+JE-2026-0287,2026-03-16,4010,Usage Revenue — Pages and Queries,7168.00,0.00,CC-210,Asterline US Inc.,SRC-56180,Metered usage true-up — Cobalt Manufacturing Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0287,2026-03-16,1100,Accounts Receivable — Trade,0.00,7168.00,CC-210,Asterline US Inc.,SRC-13132,Metered usage true-up — Cobalt Manufacturing Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0007,2026-03-17,6400,Software Subscriptions,34114.00,0.00,CC-100,Asterline US Inc.,SRC-90618,SaaS subscription — Pinecrest Office Supply Co.,m.diallo,Corp. Controller (delegate)
+JE-2026-0007,2026-03-17,2000,Accounts Payable — Trade,0.00,34114.00,CC-100,Asterline US Inc.,SRC-82571,SaaS subscription — Pinecrest Office Supply Co.,m.diallo,Corp. Controller (delegate)
+JE-2026-0026,2026-03-17,1100,Accounts Receivable — Trade,30647.00,0.00,CC-110,Asterline US Inc.,SRC-47580,Annual plan invoice — Cedarbrook Logistics,m.diallo,Corp. Controller (delegate)
+JE-2026-0026,2026-03-17,4000,Subscription Revenue,0.00,30647.00,CC-110,Asterline US Inc.,SRC-82838,Annual plan invoice — Cedarbrook Logistics,m.diallo,Corp. Controller (delegate)
+JE-2026-0080,2026-03-17,6000,Salaries and Wages,353728.00,0.00,CC-100,Asterline US Inc.,SRC-33227,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0080,2026-03-17,2100,Accrued Payroll and Benefits,0.00,353728.00,CC-100,Asterline US Inc.,SRC-32938,Semi-monthly payroll accrual,d.kovalski,Corp. Controller (delegate)
+JE-2026-0134,2026-03-17,6500,Professional Fees — Legal and Audit,34779.00,0.00,CC-510,Asterline US Inc.,SRC-33166,Legal/audit fees — Northbridge Telecom,s.marino,Controller
+JE-2026-0134,2026-03-17,2000,Accounts Payable — Trade,0.00,34779.00,CC-510,Asterline US Inc.,SRC-29185,Legal/audit fees — Northbridge Telecom,s.marino,Controller
+JE-2026-0173,2026-03-17,6200,Marketing Programs,73291.00,0.00,CC-300,Asterline US Inc.,SRC-90209,Campaign spend — events,m.diallo,Corp. Controller (delegate)
+JE-2026-0173,2026-03-17,2000,Accounts Payable — Trade,0.00,73291.00,CC-300,Asterline US Inc.,SRC-94965,Campaign spend — events,m.diallo,Corp. Controller (delegate)
+JE-2026-0196,2026-03-17,4000,Subscription Revenue,60368.00,0.00,CC-330,Asterline US Inc.,SRC-51331,Monthly subscription billing — Sunridge Solar Installers,d.kovalski,Corp. Controller (delegate)
+JE-2026-0196,2026-03-17,1020,Money Market Sweep,0.00,60368.00,CC-330,Asterline US Inc.,SRC-73671,Monthly subscription billing — Sunridge Solar Installers,d.kovalski,Corp. Controller (delegate)
+JE-2026-0130,2026-03-18,2200,Deferred Revenue — Subscriptions,24432.00,0.00,CC-410,Asterline US Inc.,SRC-74405,Monthly deferred revenue release,d.kovalski,Controller
+JE-2026-0130,2026-03-18,4000,Subscription Revenue,0.00,24432.00,CC-410,Asterline US Inc.,SRC-84091,Monthly deferred revenue release,d.kovalski,Controller
+JE-2026-0140,2026-03-18,6000,Salaries and Wages,416742.00,0.00,CC-120,Asterline US Inc.,SRC-78639,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0140,2026-03-18,2100,Accrued Payroll and Benefits,0.00,416742.00,CC-120,Asterline US Inc.,SRC-99086,Semi-monthly payroll accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0148,2026-03-18,6600,Facilities and Rent,15195.00,0.00,CC-540,Asterline US Inc.,SRC-24046,Hub rent — Seattle HQ,m.diallo,Controller
+JE-2026-0148,2026-03-18,2000,Accounts Payable — Trade,0.00,15195.00,CC-540,Asterline US Inc.,SRC-82321,Hub rent — Seattle HQ,m.diallo,Controller
+JE-2026-0269,2026-03-18,6500,Professional Fees — Legal and Audit,89066.00,0.00,CC-100,Asterline US Inc.,SRC-86793,Legal/audit fees — North Pier Boathouse Events,m.diallo,Controller
+JE-2026-0269,2026-03-18,2000,Accounts Payable — Trade,0.00,89066.00,CC-100,Asterline US Inc.,SRC-14251,Legal/audit fees — North Pier Boathouse Events,m.diallo,Controller
+JE-2026-0060,2026-03-19,1500,Computer Equipment — Net,22371.00,0.00,CC-410,Asterline US Inc.,SRC-38812,Laptop refresh tranche — Prairie State Courier,s.marino,Controller
+JE-2026-0060,2026-03-19,2000,Accounts Payable — Trade,0.00,22371.00,CC-410,Asterline US Inc.,SRC-92747,Laptop refresh tranche — Prairie State Courier,s.marino,Controller
+JE-2026-0034,2026-03-20,5010,Cost of Revenue — OCR and Vision,86464.00,0.00,CC-510,Asterline US Inc.,SRC-37676,OCR/vision provider consumption — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0034,2026-03-20,2000,Accounts Payable — Trade,0.00,86464.00,CC-510,Asterline US Inc.,SRC-71088,OCR/vision provider consumption — Bluefin Analytics Consulting,d.kovalski,Corp. Controller (delegate)
+JE-2026-0056,2026-03-20,1100,Accounts Receivable — Trade,93913.00,0.00,CC-200,Asterline US Inc.,SRC-37644,Annual plan invoice — Quantia Capital Partners,d.kovalski,Corp. Controller (delegate)
+JE-2026-0056,2026-03-20,4000,Subscription Revenue,0.00,93913.00,CC-200,Asterline US Inc.,SRC-40301,Annual plan invoice — Quantia Capital Partners,d.kovalski,Corp. Controller (delegate)
+JE-2026-0190,2026-03-20,2200,Deferred Revenue — Subscriptions,20207.00,0.00,CC-110,Asterline US Inc.,SRC-97310,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0190,2026-03-20,4000,Subscription Revenue,0.00,20207.00,CC-110,Asterline US Inc.,SRC-62355,Monthly deferred revenue release,m.diallo,Corp. Controller (delegate)
+JE-2026-0103,2026-03-21,6600,Facilities and Rent,80004.00,0.00,CC-530,Asterline US Inc.,SRC-33058,Hub rent — Toronto Hub,d.kovalski,Controller
+JE-2026-0103,2026-03-21,2000,Accounts Payable — Trade,0.00,80004.00,CC-530,Asterline US Inc.,SRC-49583,Hub rent — Toronto Hub,d.kovalski,Controller
+JE-2026-0126,2026-03-21,6010,Payroll Taxes and Benefits,546.00,0.00,CC-210,Asterline US Inc.,SRC-18837,Employer taxes and benefits accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0126,2026-03-21,2110,Payroll Taxes Payable,0.00,546.00,CC-210,Asterline US Inc.,SRC-86996,Employer taxes and benefits accrual,s.marino,Corp. Controller (delegate)
+JE-2026-0171,2026-03-21,6010,Payroll Taxes and Benefits,38675.00,0.00,CC-120,Asterline US Inc.,SRC-90494,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0171,2026-03-21,2110,Payroll Taxes Payable,0.00,38675.00,CC-120,Asterline US Inc.,SRC-32434,Employer taxes and benefits accrual,d.kovalski,Controller
+JE-2026-0250,2026-03-21,2200,Deferred Revenue — Subscriptions,68413.00,0.00,CC-420,Asterline US Inc.,SRC-18959,Monthly deferred revenue release,d.kovalski,Corp. Controller (delegate)
+JE-2026-0250,2026-03-21,4000,Subscription Revenue,0.00,68413.00,CC-420,Asterline US Inc.,SRC-54629,Monthly deferred revenue release,d.kovalski,Corp. Controller (delegate)
+JE-2026-0149,2026-03-22,6500,Professional Fees — Legal and Audit,5570.00,0.00,CC-500,Asterline US Inc.,SRC-36765,Legal/audit fees — Bluefin Analytics Consulting,m.diallo,Controller
+JE-2026-0149,2026-03-22,2000,Accounts Payable — Trade,0.00,5570.00,CC-500,Asterline US Inc.,SRC-46837,Legal/audit fees — Bluefin Analytics Consulting,m.diallo,Controller
+JE-2026-0218,2026-03-22,6200,Marketing Programs,56296.00,0.00,CC-500,Asterline US Inc.,SRC-80511,Campaign spend — demand generation,d.kovalski,Corp. Controller (delegate)
+JE-2026-0218,2026-03-22,2000,Accounts Payable — Trade,0.00,56296.00,CC-500,Asterline US Inc.,SRC-85889,Campaign spend — demand generation,d.kovalski,Corp. Controller (delegate)
+JE-2026-0303,2026-03-22,5000,Cost of Revenue — Cloud Hosting,50021.00,0.00,CC-110,Asterline US Inc.,SRC-15769,Cloud hosting accrual (provider invoice est.),r.abramson,Controller
+JE-2026-0303,2026-03-22,2000,Accounts Payable — Trade,0.00,50021.00,CC-110,Asterline US Inc.,SRC-37122,Cloud hosting accrual (provider invoice est.),r.abramson,Controller
+JE-2026-0094,2026-03-23,5010,Cost of Revenue — OCR and Vision,51271.00,0.00,CC-520,Asterline US Inc.,SRC-40808,OCR/vision provider consumption — Tamarack Print and Bindery,m.diallo,Controller
+JE-2026-0094,2026-03-23,2000,Accounts Payable — Trade,0.00,51271.00,CC-520,Asterline US Inc.,SRC-96554,OCR/vision provider consumption — Tamarack Print and Bindery,m.diallo,Controller
+JE-2026-0113,2026-03-23,6200,Marketing Programs,33654.00,0.00,CC-400,Asterline US Inc.,SRC-48793,Campaign spend — events,s.marino,Corp. Controller (delegate)
+JE-2026-0113,2026-03-23,2000,Accounts Payable — Trade,0.00,33654.00,CC-400,Asterline US Inc.,SRC-95770,Campaign spend — events,s.marino,Corp. Controller (delegate)
+JE-2026-0151,2026-03-23,4000,Subscription Revenue,49325.00,0.00,CC-520,Asterline US Inc.,SRC-45470,Monthly subscription billing — Copperline Electronics,d.kovalski,Controller
+JE-2026-0151,2026-03-23,1020,Money Market Sweep,0.00,49325.00,CC-520,Asterline US Inc.,SRC-38833,Monthly subscription billing — Copperline Electronics,d.kovalski,Controller
+JE-2026-0256,2026-03-23,4000,Subscription Revenue,61187.00,0.00,CC-220,Asterline US Inc.,SRC-55223,Monthly subscription billing — Willow Creek Senior Living,r.abramson,Corp. Controller (delegate)
+JE-2026-0256,2026-03-23,1020,Money Market Sweep,0.00,61187.00,CC-220,Asterline US Inc.,SRC-23251,Monthly subscription billing — Willow Creek Senior Living,r.abramson,Corp. Controller (delegate)
+JE-2026-0183,2026-03-24,5000,Cost of Revenue — Cloud Hosting,81152.00,0.00,CC-200,Asterline US Inc.,SRC-73086,Cloud hosting accrual (provider invoice est.),r.abramson,Controller
+JE-2026-0183,2026-03-24,2000,Accounts Payable — Trade,0.00,81152.00,CC-200,Asterline US Inc.,SRC-34326,Cloud hosting accrual (provider invoice est.),r.abramson,Controller
+JE-2026-0267,2026-03-24,6900,Bad Debt Expense,7146.00,0.00,CC-520,Asterline US Inc.,SRC-28277,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0267,2026-03-24,1110,Allowance for Doubtful Accounts,0.00,7146.00,CC-520,Asterline US Inc.,SRC-49512,Allowance provision (0.4% revenue policy),m.diallo,Controller
+JE-2026-0063,2026-03-25,5000,Cost of Revenue — Cloud Hosting,8571.00,0.00,CC-110,Asterline US Inc.,SRC-79001,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0063,2026-03-25,2000,Accounts Payable — Trade,0.00,8571.00,CC-110,Asterline US Inc.,SRC-53077,Cloud hosting accrual (provider invoice est.),m.diallo,Corp. Controller (delegate)
+JE-2026-0086,2026-03-25,1100,Accounts Receivable — Trade,75471.00,0.00,CC-550,Asterline US Inc.,SRC-43456,Annual plan invoice — Apex Fitness Franchising,d.kovalski,Controller
+JE-2026-0086,2026-03-25,4000,Subscription Revenue,0.00,75471.00,CC-550,Asterline US Inc.,SRC-35698,Annual plan invoice — Apex Fitness Franchising,d.kovalski,Controller
+JE-2026-0107,2026-03-25,4010,Usage Revenue — Pages and Queries,64257.00,0.00,CC-300,Asterline US Inc.,SRC-65914,Metered usage true-up — Cascade Brewing Company,m.diallo,Corp. Controller (delegate)
+JE-2026-0107,2026-03-25,1100,Accounts Receivable — Trade,0.00,64257.00,CC-300,Asterline US Inc.,SRC-12770,Metered usage true-up — Cascade Brewing Company,m.diallo,Corp. Controller (delegate)
+JE-2026-0195,2026-03-25,1500,Computer Equipment — Net,15139.00,0.00,CC-110,Asterline US Inc.,SRC-84275,Laptop refresh tranche — Quartz Data Quality Labs,r.abramson,Corp. Controller (delegate)
+JE-2026-0195,2026-03-25,2000,Accounts Payable — Trade,0.00,15139.00,CC-110,Asterline US Inc.,SRC-32858,Laptop refresh tranche — Quartz Data Quality Labs,r.abramson,Corp. Controller (delegate)
+JE-2026-0201,2026-03-25,6010,Payroll Taxes and Benefits,69625.00,0.00,CC-330,Asterline US Inc.,SRC-74040,Employer taxes and benefits accrual,r.abramson,Controller
+JE-2026-0201,2026-03-25,2110,Payroll Taxes Payable,0.00,69625.00,CC-330,Asterline US Inc.,SRC-65867,Employer taxes and benefits accrual,r.abramson,Controller
+JE-2026-0254,2026-03-25,6500,Professional Fees — Legal and Audit,68100.00,0.00,CC-230,Asterline US Inc.,SRC-50255,Legal/audit fees — Pinecrest Office Supply Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0254,2026-03-25,2000,Accounts Payable — Trade,0.00,68100.00,CC-230,Asterline US Inc.,SRC-53334,Legal/audit fees — Pinecrest Office Supply Co.,d.kovalski,Corp. Controller (delegate)
+JE-2026-0239,2026-03-26,6500,Professional Fees — Legal and Audit,15429.00,0.00,CC-250,Asterline US Inc.,SRC-40958,Legal/audit fees — Ironhorse Hardware VAR,r.abramson,Corp. Controller (delegate)
+JE-2026-0239,2026-03-26,2000,Accounts Payable — Trade,0.00,15429.00,CC-250,Asterline US Inc.,SRC-91426,Legal/audit fees — Ironhorse Hardware VAR,r.abramson,Corp. Controller (delegate)
+JE-2026-0009,2026-03-27,6300,Travel and Entertainment,91101.00,0.00,CC-220,Asterline US Inc.,SRC-75299,T&E reimbursement batch,m.diallo,Controller
+JE-2026-0009,2026-03-27,1020,Money Market Sweep,0.00,91101.00,CC-220,Asterline US Inc.,SRC-83277,T&E reimbursement batch,m.diallo,Controller
+JE-2026-0234,2026-03-27,6300,Travel and Entertainment,36947.00,0.00,CC-210,Asterline US Inc.,SRC-18380,T&E reimbursement batch,m.diallo,Controller
+JE-2026-0234,2026-03-27,1020,Money Market Sweep,0.00,36947.00,CC-210,Asterline US Inc.,SRC-15611,T&E reimbursement batch,m.diallo,Controller
+JE-2026-0253,2026-03-27,6600,Facilities and Rent,68750.00,0.00,CC-560,Asterline US Inc.,SRC-42196,Hub rent — Toronto Hub,r.abramson,Controller
+JE-2026-0253,2026-03-27,2000,Accounts Payable — Trade,0.00,68750.00,CC-560,Asterline US Inc.,SRC-52869,Hub rent — Toronto Hub,r.abramson,Controller
+JE-2026-0288,2026-03-27,5000,Cost of Revenue — Cloud Hosting,41070.00,0.00,CC-310,Asterline US Inc.,SRC-34818,Cloud hosting accrual (provider invoice est.),s.marino,Controller
+JE-2026-0288,2026-03-27,2000,Accounts Payable — Trade,0.00,41070.00,CC-310,Asterline US Inc.,SRC-79056,Cloud hosting accrual (provider invoice est.),s.marino,Controller

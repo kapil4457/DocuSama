@@ -1,0 +1,141 @@
+﻿partner_id,legal_name,partner_type,region,tier,status,certified_admins,referred_arr_ytd,primary_contact_email,contract_renewal
+PRT-5001,Quantia Advisory Group 2,Referral partner,APAC,Silver,Active,11,6839,partners.1@example-partner.com,2027-03-28
+PRT-5002,Cobalt Consulting Partners 4,Reseller,EMEA,Registered,Active,6,97919,partners.2@example-partner.com,2027-03-01
+PRT-5003,Silverline Solutions Inc 41,Managed service provider,EMEA,Authorized,Active,11,123668,partners.3@example-partner.com,2027-08-13
+PRT-5004,Harbor Consulting Partners 30,Managed service provider,EMEA,Gold,Active,6,94020,partners.4@example-partner.com,2026-07-05
+PRT-5005,Harbor Digital Works 46,Reseller,LATAM,Authorized,Active,7,324,partners.5@example-partner.com,2027-12-10
+PRT-5006,Northfield Systems Integrators 50,Reseller,North America,Silver,Active,0,7119,partners.6@example-partner.com,2027-08-11
+PRT-5007,Harbor Solutions Inc 9,Reseller,LATAM,Authorized,Active,3,50053,partners.7@example-partner.com,2027-06-06
+PRT-5008,Helix Advisory Group 29,Managed service provider,APAC,Silver,Suspended — training lapse,2,55340,partners.8@example-partner.com,2027-10-13
+PRT-5009,Pinnacle Reseller LLC 51,Managed service provider,APAC,Authorized,Active,2,139199,partners.9@example-partner.com,2027-09-15
+PRT-5010,Golden Solutions Inc 4,Managed service provider,EMEA,Silver,Active,11,86714,partners.10@example-partner.com,2027-12-11
+PRT-5011,Cedar Consulting Partners 58,Referral partner,North America,Authorized,Active,1,36054,partners.11@example-partner.com,2026-08-12
+PRT-5012,Pinnacle Reseller LLC 34,Systems integrator,North America,Authorized,Active,13,2067,partners.12@example-partner.com,2027-05-24
+PRT-5013,Polaris Advisory Group 57,Referral partner,APAC,Authorized,Active,11,116742,partners.13@example-partner.com,2027-01-02
+PRT-5014,Helix Advisory Group 3,Systems integrator,LATAM,Silver,Suspended — training lapse,2,56965,partners.14@example-partner.com,2027-01-08
+PRT-5015,Harbor Digital Works 4,Managed service provider,EMEA,Authorized,Active,7,68296,partners.15@example-partner.com,2027-07-15
+PRT-5016,Pinnacle Consulting Partners 17,Referral partner,EMEA,Registered,Suspended — training lapse,4,153697,partners.16@example-partner.com,2027-04-25
+PRT-5017,Ironclad Reseller LLC 39,Reseller,APAC,Authorized,Active,6,25739,partners.17@example-partner.com,2026-08-13
+PRT-5018,Verdant Reseller LLC 24,Reseller,EMEA,Registered,Active,9,51204,partners.18@example-partner.com,2027-09-20
+PRT-5019,Helix Advisory Group 58,Referral partner,APAC,Gold,Active,6,40965,partners.19@example-partner.com,2026-11-18
+PRT-5020,Harbor Systems Integrators 54,Referral partner,APAC,Authorized,Active,6,85223,partners.20@example-partner.com,2027-06-13
+PRT-5021,Meridian Solutions Inc 10,Systems integrator,APAC,Silver,Active,2,117437,partners.21@example-partner.com,2027-07-07
+PRT-5022,Bluepeak Advisory Group 24,Systems integrator,EMEA,Registered,Onboarding,12,84863,partners.22@example-partner.com,2027-01-16
+PRT-5023,Cobalt Solutions Inc 54,Referral partner,LATAM,Authorized,Active,2,75171,partners.23@example-partner.com,2027-07-02
+PRT-5024,Silverline Solutions Inc 59,Referral partner,EMEA,Silver,Active,5,14315,partners.24@example-partner.com,2026-07-28
+PRT-5025,Verdant Systems Integrators 36,Systems integrator,APAC,Silver,Active,1,159646,partners.25@example-partner.com,2027-10-26
+PRT-5026,Verdant Reseller LLC 3,Systems integrator,North America,Registered,Active,6,472,partners.26@example-partner.com,2027-03-31
+PRT-5027,Summit Reseller LLC 5,Managed service provider,North America,Authorized,Active,6,80537,partners.27@example-partner.com,2027-08-21
+PRT-5028,Helix Consulting Partners 45,Reseller,LATAM,Silver,Active,10,95765,partners.28@example-partner.com,2027-06-07
+PRT-5029,Pinnacle Consulting Partners 14,Managed service provider,North America,Authorized,Active,3,170453,partners.29@example-partner.com,2026-08-18
+PRT-5030,Ironclad Cloud Partners 40,Referral partner,EMEA,Registered,Active,2,172953,partners.30@example-partner.com,2027-07-07
+PRT-5031,Verdant Reseller LLC 56,Systems integrator,LATAM,Gold,Active,1,118710,partners.31@example-partner.com,2026-11-29
+PRT-5032,Golden Reseller LLC 44,Referral partner,North America,Silver,Suspended — training lapse,9,135672,partners.32@example-partner.com,2026-06-20
+PRT-5033,Verdant Systems Integrators 6,Reseller,LATAM,Silver,Active,6,159295,partners.33@example-partner.com,2026-10-14
+PRT-5034,Bluepeak Digital Works 24,Systems integrator,EMEA,Registered,Active,3,162057,partners.34@example-partner.com,2027-02-11
+PRT-5035,Northfield Advisory Group 29,Reseller,EMEA,Authorized,Active,8,119420,partners.35@example-partner.com,2027-11-22
+PRT-5036,Polaris Advisory Group 8,Systems integrator,North America,Silver,Active,5,89367,partners.36@example-partner.com,2027-04-27
+PRT-5037,Summit Cloud Partners 8,Reseller,North America,Registered,Active,2,161437,partners.37@example-partner.com,2027-05-14
+PRT-5038,Cedar Advisory Group 24,Systems integrator,LATAM,Authorized,Suspended — training lapse,1,178482,partners.38@example-partner.com,2026-09-12
+PRT-5039,Summit Advisory Group 37,Managed service provider,North America,Authorized,Active,7,6512,partners.39@example-partner.com,2027-10-18
+PRT-5040,Polaris Consulting Partners 55,Reseller,EMEA,Silver,Active,2,39348,partners.40@example-partner.com,2026-10-14
+PRT-5041,Helix Systems Integrators 30,Systems integrator,EMEA,Registered,Active,9,116518,partners.41@example-partner.com,2027-08-21
+PRT-5042,Atlas Cloud Partners 22,Reseller,EMEA,Silver,Active,4,41845,partners.42@example-partner.com,2026-12-20
+PRT-5043,Pinnacle Digital Works 35,Reseller,APAC,Silver,Active,4,108405,partners.43@example-partner.com,2027-08-08
+PRT-5044,Northfield Consulting Partners 40,Reseller,EMEA,Authorized,Active,10,128009,partners.44@example-partner.com,2027-01-16
+PRT-5045,Northfield Reseller LLC 28,Systems integrator,APAC,Authorized,Active,8,120108,partners.45@example-partner.com,2026-10-02
+PRT-5046,Verdant Consulting Partners 46,Referral partner,LATAM,Silver,Active,0,163455,partners.46@example-partner.com,2027-07-03
+PRT-5047,Cobalt Reseller LLC 19,Systems integrator,APAC,Registered,Active,3,136407,partners.47@example-partner.com,2026-11-06
+PRT-5048,Ironclad Systems Integrators 25,Managed service provider,North America,Registered,Active,0,137109,partners.48@example-partner.com,2026-08-02
+PRT-5049,Northfield Digital Works 57,Systems integrator,LATAM,Gold,Active,2,4235,partners.49@example-partner.com,2027-02-23
+PRT-5050,Cedar Systems Integrators 53,Reseller,LATAM,Silver,Suspended — training lapse,6,127410,partners.50@example-partner.com,2027-04-19
+PRT-5051,Harbor Consulting Partners 8,Managed service provider,LATAM,Silver,Active,11,138123,partners.51@example-partner.com,2027-04-14
+PRT-5052,Meridian Reseller LLC 55,Managed service provider,LATAM,Silver,Active,7,86458,partners.52@example-partner.com,2026-07-22
+PRT-5053,Atlas Solutions Inc 9,Systems integrator,EMEA,Authorized,Onboarding,12,53166,partners.53@example-partner.com,2027-07-14
+PRT-5054,Ironclad Systems Integrators 18,Reseller,North America,Silver,Active,11,76749,partners.54@example-partner.com,2027-04-30
+PRT-5055,Ironclad Reseller LLC 44,Reseller,LATAM,Authorized,Active,6,126241,partners.55@example-partner.com,2027-07-12
+PRT-5056,Bluepeak Systems Integrators 13,Managed service provider,EMEA,Authorized,Active,2,133170,partners.56@example-partner.com,2027-03-19
+PRT-5057,Verdant Advisory Group 54,Managed service provider,APAC,Silver,Active,10,138107,partners.57@example-partner.com,2026-08-01
+PRT-5058,Pinnacle Advisory Group 5,Managed service provider,APAC,Registered,Active,4,37691,partners.58@example-partner.com,2027-03-09
+PRT-5059,Quantia Digital Works 54,Systems integrator,North America,Authorized,Onboarding,0,40953,partners.59@example-partner.com,2026-05-21
+PRT-5060,Harbor Reseller LLC 28,Systems integrator,North America,Silver,Onboarding,4,123860,partners.60@example-partner.com,2027-08-11
+PRT-5061,Silverline Reseller LLC 55,Managed service provider,LATAM,Gold,Active,3,18013,partners.61@example-partner.com,2027-10-26
+PRT-5062,Ironclad Solutions Inc 42,Systems integrator,LATAM,Silver,Active,4,86574,partners.62@example-partner.com,2026-07-23
+PRT-5063,Bluepeak Solutions Inc 41,Systems integrator,APAC,Authorized,Active,7,167295,partners.63@example-partner.com,2026-10-19
+PRT-5064,Pinnacle Advisory Group 40,Systems integrator,EMEA,Authorized,Active,4,128434,partners.64@example-partner.com,2026-07-02
+PRT-5065,Atlas Advisory Group 38,Reseller,North America,Authorized,Onboarding,10,160941,partners.65@example-partner.com,2027-09-23
+PRT-5066,Helix Systems Integrators 41,Referral partner,EMEA,Registered,Active,4,83688,partners.66@example-partner.com,2027-10-28
+PRT-5067,Quantia Systems Integrators 19,Managed service provider,LATAM,Authorized,Active,2,62415,partners.67@example-partner.com,2026-06-25
+PRT-5068,Polaris Reseller LLC 8,Reseller,North America,Authorized,Active,2,18031,partners.68@example-partner.com,2027-03-23
+PRT-5069,Verdant Consulting Partners 20,Systems integrator,EMEA,Registered,Active,1,154643,partners.69@example-partner.com,2026-05-25
+PRT-5070,Helix Consulting Partners 46,Managed service provider,North America,Authorized,Active,10,87216,partners.70@example-partner.com,2026-11-20
+PRT-5071,Cobalt Advisory Group 44,Reseller,North America,Authorized,Active,10,45092,partners.71@example-partner.com,2027-05-31
+PRT-5072,Pinnacle Reseller LLC 53,Managed service provider,LATAM,Authorized,Active,11,70345,partners.72@example-partner.com,2027-12-05
+PRT-5073,Atlas Reseller LLC 5,Reseller,North America,Registered,Active,6,28928,partners.73@example-partner.com,2027-10-02
+PRT-5074,Meridian Consulting Partners 19,Reseller,North America,Registered,Onboarding,2,14596,partners.74@example-partner.com,2026-08-01
+PRT-5075,Golden Advisory Group 20,Systems integrator,North America,Gold,Active,3,151768,partners.75@example-partner.com,2027-10-04
+PRT-5076,Quantia Solutions Inc 32,Reseller,APAC,Silver,Onboarding,13,49260,partners.76@example-partner.com,2026-07-13
+PRT-5077,Bluepeak Consulting Partners 15,Referral partner,EMEA,Authorized,Active,9,141454,partners.77@example-partner.com,2027-09-06
+PRT-5078,Northfield Cloud Partners 49,Managed service provider,APAC,Authorized,Active,10,27141,partners.78@example-partner.com,2027-01-12
+PRT-5079,Verdant Cloud Partners 57,Referral partner,EMEA,Registered,Active,7,149914,partners.79@example-partner.com,2027-01-15
+PRT-5080,Polaris Solutions Inc 53,Managed service provider,North America,Gold,Active,7,25092,partners.80@example-partner.com,2026-09-30
+PRT-5081,Golden Cloud Partners 10,Reseller,North America,Registered,Active,2,35390,partners.81@example-partner.com,2026-08-25
+PRT-5082,Helix Reseller LLC 37,Reseller,North America,Authorized,Active,4,162326,partners.82@example-partner.com,2027-10-19
+PRT-5083,Meridian Systems Integrators 7,Reseller,APAC,Registered,Active,6,178875,partners.83@example-partner.com,2026-05-25
+PRT-5084,Atlas Consulting Partners 27,Managed service provider,LATAM,Registered,Active,8,170134,partners.84@example-partner.com,2027-12-04
+PRT-5085,Helix Cloud Partners 33,Managed service provider,North America,Silver,Active,9,85644,partners.85@example-partner.com,2027-05-08
+PRT-5086,Quantia Digital Works 53,Reseller,LATAM,Silver,Onboarding,12,24129,partners.86@example-partner.com,2026-08-24
+PRT-5087,Verdant Cloud Partners 46,Reseller,EMEA,Silver,Active,11,75440,partners.87@example-partner.com,2026-07-05
+PRT-5088,Ironclad Solutions Inc 29,Referral partner,EMEA,Authorized,Active,11,48049,partners.88@example-partner.com,2026-07-15
+PRT-5089,Helix Solutions Inc 43,Managed service provider,APAC,Authorized,Active,9,161362,partners.89@example-partner.com,2026-06-14
+PRT-5090,Helix Advisory Group 17,Reseller,North America,Authorized,Active,6,113645,partners.90@example-partner.com,2026-10-25
+PRT-5091,Meridian Reseller LLC 28,Managed service provider,LATAM,Authorized,Active,10,71535,partners.91@example-partner.com,2026-11-04
+PRT-5092,Silverline Systems Integrators 59,Managed service provider,North America,Authorized,Active,6,80516,partners.92@example-partner.com,2027-08-12
+PRT-5093,Ironclad Consulting Partners 24,Managed service provider,EMEA,Silver,Active,8,26062,partners.93@example-partner.com,2027-10-03
+PRT-5094,Verdant Consulting Partners 57,Systems integrator,North America,Registered,Active,8,101614,partners.94@example-partner.com,2027-06-29
+PRT-5095,Cedar Digital Works 3,Systems integrator,LATAM,Silver,Active,5,6722,partners.95@example-partner.com,2027-09-22
+PRT-5096,Cedar Systems Integrators 2,Systems integrator,North America,Silver,Onboarding,3,134252,partners.96@example-partner.com,2026-12-05
+PRT-5097,Polaris Consulting Partners 27,Reseller,APAC,Registered,Active,1,86099,partners.97@example-partner.com,2027-02-21
+PRT-5098,Bluepeak Consulting Partners 31,Referral partner,EMEA,Gold,Onboarding,13,51477,partners.98@example-partner.com,2026-05-16
+PRT-5099,Golden Systems Integrators 49,Systems integrator,North America,Authorized,Active,8,114566,partners.99@example-partner.com,2027-01-17
+PRT-5100,Bluepeak Consulting Partners 51,Systems integrator,North America,Registered,Onboarding,5,43747,partners.100@example-partner.com,2026-10-23
+PRT-5101,Harbor Advisory Group 41,Referral partner,APAC,Gold,Active,2,145451,partners.101@example-partner.com,2027-01-06
+PRT-5102,Atlas Reseller LLC 20,Managed service provider,EMEA,Authorized,Onboarding,0,109225,partners.102@example-partner.com,2027-04-11
+PRT-5103,Polaris Consulting Partners 47,Referral partner,APAC,Silver,Active,6,42762,partners.103@example-partner.com,2027-04-17
+PRT-5104,Ironclad Consulting Partners 7,Referral partner,LATAM,Authorized,Active,6,169279,partners.104@example-partner.com,2026-06-08
+PRT-5105,Verdant Solutions Inc 22,Reseller,LATAM,Silver,Onboarding,12,70521,partners.105@example-partner.com,2027-12-07
+PRT-5106,Golden Solutions Inc 34,Systems integrator,APAC,Authorized,Active,2,30493,partners.106@example-partner.com,2027-04-13
+PRT-5107,Summit Cloud Partners 41,Systems integrator,LATAM,Authorized,Active,5,46536,partners.107@example-partner.com,2026-05-03
+PRT-5108,Quantia Advisory Group 26,Managed service provider,North America,Authorized,Active,2,54388,partners.108@example-partner.com,2027-08-24
+PRT-5109,Summit Cloud Partners 32,Managed service provider,LATAM,Silver,Active,8,100817,partners.109@example-partner.com,2027-06-04
+PRT-5110,Atlas Digital Works 49,Reseller,APAC,Silver,Active,1,112969,partners.110@example-partner.com,2027-11-27
+PRT-5111,Summit Reseller LLC 12,Systems integrator,EMEA,Registered,Active,2,130084,partners.111@example-partner.com,2027-11-13
+PRT-5112,Cedar Consulting Partners 33,Referral partner,North America,Registered,Active,0,19049,partners.112@example-partner.com,2026-09-19
+PRT-5113,Pinnacle Cloud Partners 58,Systems integrator,North America,Silver,Active,8,116092,partners.113@example-partner.com,2027-10-14
+PRT-5114,Cedar Reseller LLC 23,Managed service provider,North America,Authorized,Active,0,178367,partners.114@example-partner.com,2026-05-18
+PRT-5115,Silverline Solutions Inc 54,Managed service provider,LATAM,Gold,Active,1,178108,partners.115@example-partner.com,2027-05-07
+PRT-5116,Helix Solutions Inc 25,Systems integrator,North America,Authorized,Active,6,90823,partners.116@example-partner.com,2026-07-29
+PRT-5117,Bluepeak Systems Integrators 11,Managed service provider,LATAM,Authorized,Onboarding,6,9894,partners.117@example-partner.com,2027-04-08
+PRT-5118,Silverline Cloud Partners 7,Reseller,APAC,Silver,Active,1,176818,partners.118@example-partner.com,2027-10-10
+PRT-5119,Cobalt Solutions Inc 48,Reseller,LATAM,Registered,Suspended — training lapse,6,52068,partners.119@example-partner.com,2026-06-03
+PRT-5120,Bluepeak Cloud Partners 7,Referral partner,EMEA,Registered,Active,13,143072,partners.120@example-partner.com,2027-09-03
+PRT-5121,Verdant Digital Works 30,Referral partner,EMEA,Authorized,Suspended — training lapse,2,156665,partners.121@example-partner.com,2027-05-22
+PRT-5122,Golden Systems Integrators 2,Systems integrator,APAC,Silver,Active,9,140668,partners.122@example-partner.com,2027-09-23
+PRT-5123,Summit Cloud Partners 35,Managed service provider,LATAM,Authorized,Active,0,62820,partners.123@example-partner.com,2027-12-19
+PRT-5124,Cedar Consulting Partners 57,Managed service provider,APAC,Registered,Active,6,160314,partners.124@example-partner.com,2027-11-29
+PRT-5125,Northfield Systems Integrators 44,Managed service provider,EMEA,Registered,Onboarding,1,45667,partners.125@example-partner.com,2027-10-04
+PRT-5126,Helix Consulting Partners 58,Managed service provider,North America,Silver,Onboarding,9,152811,partners.126@example-partner.com,2027-06-12
+PRT-5127,Northfield Reseller LLC 57,Reseller,EMEA,Authorized,Active,1,13352,partners.127@example-partner.com,2027-10-07
+PRT-5128,Quantia Advisory Group 36,Reseller,North America,Authorized,Onboarding,12,151379,partners.128@example-partner.com,2027-11-15
+PRT-5129,Summit Solutions Inc 35,Managed service provider,APAC,Authorized,Active,1,32329,partners.129@example-partner.com,2026-05-17
+PRT-5130,Pinnacle Consulting Partners 53,Referral partner,EMEA,Authorized,Active,0,62857,partners.130@example-partner.com,2027-05-08
+PRT-5131,Northfield Systems Integrators 14,Managed service provider,North America,Gold,Active,9,80536,partners.131@example-partner.com,2027-01-07
+PRT-5132,Silverline Advisory Group 53,Managed service provider,North America,Silver,Active,3,108805,partners.132@example-partner.com,2027-02-11
+PRT-5133,Golden Cloud Partners 44,Reseller,APAC,Gold,Active,12,114018,partners.133@example-partner.com,2026-09-29
+PRT-5134,Cedar Systems Integrators 44,Systems integrator,LATAM,Registered,Active,10,2900,partners.134@example-partner.com,2027-01-25
+PRT-5135,Northfield Consulting Partners 52,Systems integrator,APAC,Authorized,Active,7,106802,partners.135@example-partner.com,2027-03-01
+PRT-5136,Harbor Reseller LLC 58,Systems integrator,EMEA,Authorized,Active,10,945,partners.136@example-partner.com,2027-11-27
+PRT-5137,Silverline Advisory Group 2,Referral partner,EMEA,Silver,Active,4,118793,partners.137@example-partner.com,2026-08-23
+PRT-5138,Helix Systems Integrators 5,Referral partner,EMEA,Gold,Active,9,92343,partners.138@example-partner.com,2026-07-11
+PRT-5139,Harbor Systems Integrators 18,Managed service provider,EMEA,Authorized,Active,1,118867,partners.139@example-partner.com,2027-08-08
+PRT-5140,Atlas Cloud Partners 15,Systems integrator,North America,Gold,Active,5,124244,partners.140@example-partner.com,2027-10-25

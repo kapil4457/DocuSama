@@ -1,0 +1,194 @@
+                              COMPANY ANNOUNCEMENTS ARCHIVE 2024-2026                               
+               POL-11 | Owner: Chief of Staff | 2026-04-15 | Asterline Systems, Inc.                
+====================================================================================================
+
+
+COMPANY ANNOUNCEMENTS ARCHIVE 2024-2026 (PLAIN-TEXT EXPORT)
+-------------------------------------------------------------
+
+
+2024-01-08  [Company]
+
+All-hands returns in person at Seattle HQ; Austin and Toronto hubs join by video. CEO opens FY24
+with the theme 'earn trust in every document.'
+
+
+2024-02-14  [Product]
+
+DocuSama 2.0 launches: tenant-scoped workspaces, version history, and citation-linked answers move
+from beta to general availability.
+
+
+2024-03-19  [People]
+
+Parental leave extended to 16 weeks company-wide; returnship program announced for caregivers re-
+entering the workforce.
+
+
+2024-04-02  [Operations]
+
+Toronto hub opens at 120 Adelaide Street West with capacity for 85 staff; first cohort of 31 hires
+starts in May.
+
+
+2024-05-27  [Customers]
+
+500th Enterprise tenant milestone passed. Meridian Mutual expands to claims intake at 40k
+pages/month.
+
+
+2024-07-11  [Product]
+
+Public API v2 reaches general availability with scoped service credentials, idempotency keys, and
+signed webhooks.
+
+
+2024-09-03  [Security]
+
+SOC 2 Type II observation window completes. Trust Center launches with current assurance artifacts;
+see SUP-07 for the questionnaire library.
+
+
+2024-10-21  [People]
+
+Annual engagement survey opens (72% participation target). Results and action plans will be shared
+in January all-hands.
+
+
+2024-11-15  [Company]
+
+Austin hub expands into the full 6th floor; facilities adds a training lab used by Customer
+Education.
+
+
+2025-01-13  [Company]
+
+FY25 all-hands: customer keynote from Cedarbrook Logistics on month-end close automation; FY25 plan
+targets 23% ARR growth.
+
+
+2025-02-24  [Product]
+
+Citation Integrity release: every generated answer validates citations against retrieved chunks
+before display.
+
+
+2025-04-08  [Customers]
+
+Helix BioWorks signs 3-year Enterprise agreement covering regulated document intake across 4 sites.
+
+
+2025-05-19  [Operations]
+
+Cost-out program begins: OCR routing and storage lifecycle changes target 18% unit-cost reduction by
+Q4.
+
+
+2025-06-30  [People]
+
+401(k)/RRSP match harmonized across US/CA plans; benefits open enrollment runs July 1–15.
+
+
+2025-08-18  [Product]
+
+Batch backfill for 1,000-page files enters design-partner beta with Atlas Freight (see ENG-07
+roadmap).
+
+
+2025-09-29  [Security]
+
+Phishing-resistant MFA completed for all administrators; passkeys available to all staff.
+
+
+2025-11-03  [Company]
+
+Board approves FY26 operating plan (POL-04): $48.5M revenue target, 76% gross margin, breakeven
+operating income.
+
+
+2026-01-12  [Company]
+
+FY26 kickoff: five funded bets announced; kill criteria published to all staff by design.
+
+
+2026-02-09  [Customers]
+
+Northfield Health Network expands DocuSama to intake across 11 clinics after a 99.98% availability
+quarter.
+
+
+2026-03-16  [Product]
+
+Release 2026.3 ships workspace-scoped sharing defaults and bulk export with legal-hold checks
+(ENG-05).
+
+
+2026-03-27  [Operations]
+
+INC-2026-0314 (ingestion queue stall) resolved; postmortem and 28 corrective actions published
+(ENG-03).
+
+
+2026-04-06  [People]
+
+Spring engagement survey closes at 81% participation — thank you. Action planning begins with
+department leads.
+
+
+2026-04-13  [Company]
+
+Q1 all-hands Thursday: financial results, two customer stories, and the H2 roadmap preview (ENG-07).
+
+
+2024-01-29  [People]
+
+Benefits enrollment closes; new mental-health benefit (8 sessions/yr) reaches 61% activation in year
+one.
+
+
+2024-06-10  [Engineering]
+
+Ingestion workers move to lease-based claiming; duplicate-chunk incidents drop to zero in the
+following quarter.
+
+
+2024-08-22  [Customers]
+
+First design-partner program launches with three tenants for citation-verified answers (predecessor
+to Bet 2).
+
+
+2024-12-05  [Security]
+
+Tabletop exercise: simulated credential-stuffing wave; revocation SLA met in 19 minutes.
+
+
+2025-03-10  [Operations]
+
+Seattle HQ completes indoor-air-quality upgrades; facilities begin publishing quarterly IAQ results
+to occupants.
+
+
+2025-06-16  [Product]
+
+Workspace-scoped sharing defaults ship to Business tier; global-document model clarified in help
+center.
+
+
+2025-10-06  [Customers]
+
+Summit Legal expands to 3 offices after citation-accuracy review with their general counsel.
+
+
+2025-12-08  [Company]
+
+Holiday giving match: $42k employee donations matched 1:1; food-bank drive tops 3,000 meals.
+
+
+2026-02-23  [Operations]
+
+Toronto hub passes accessibility audit with zero critical findings; corrective items closed in
+March.
+
+Exported 2026-04-15 from the announcements system. Kinds: Company, Product, People, Operations,
+Customers, Security.

@@ -1,0 +1,176 @@
+                        FACILITIES ACCESS AND VISITOR LOG EXTRACT MARCH 2026                        
+        OPS-03 | Owner: Workplace Operations Manager | 2026-04-15 | Asterline Systems, Inc.         
+====================================================================================================
+
+
+FACILITIES ACCESS AND VISITOR LOG EXTRACT — MARCH 2026 (SEATTLE HQ)
+---------------------------------------------------------------------
+
+Badge-system export, zoned access events, visitor registrations, and facilities notes. Times PT.
+Personal data minimized per POL-03: visitor names are roles where recorded as such in source. Export
+generated for the quarterly access review (OPS-02) and safety audit (POL-08).
+
+
+Week 1 — 2026-03-02 to 2026-03-06
+
+- 2026-03-03 12:43  LOBBY-2 (badge-in)            Tailgate alarm cleared by security  ref=SEC-4811
+
+- 2026-03-06 17:53  GYM-1                         Badge denied — expired credential  ref=SEC-4743
+
+- 2026-03-04 13:35  SEV-3 (server room)           Tailgate alarm cleared by security  ref=SEC-4536
+
+- 2026-03-05 15:16  GYM-1                         Delivery accepted at receiving  ref=FAC-5544
+
+- 2026-03-04 09:15  LOBBY-1 (main doors)          Visitor checked in (sponsored)  ref=SEC-3853
+
+- 2026-03-04 11:55  LOBBY-2 (badge-in)            Visitor checked in (sponsored)  ref=SEC-6401
+
+- 2026-03-05 10:34  GYM-1                         Delivery accepted at receiving  ref=FAC-3654
+
+- 2026-03-05 09:00  PARKING-GATE                  Door forced alarm — facilities dispatched
+  ref=OPS-7829
+
+- 2026-03-03 09:14  SEV-3 (server room)           Visitor checked in (sponsored)  ref=SEC-7839
+
+- 2026-03-04 09:02  LOBBY-1 (main doors)          Badge denied — anti-passback  ref=FAC-4731
+
+- 2026-03-03 10:25  LOBBY-1 (main doors)          Delivery accepted at receiving  ref=SEC-7653
+
+- 2026-03-05 20:30  GYM-1                         Badge denied — anti-passback  ref=FAC-4193
+
+- 2026-03-05 18:32  LOBBY-2 (badge-in)            Badge granted — employee  ref=VIS-8756
+
+- 2026-03-03 20:14  SEV-3 (server room)           After-hours entry (approved OT)  ref=FAC-4720
+
+- 2026-03-04 14:24  LOBBY-1 (main doors)          After-hours entry (approved OT)  ref=OPS-5411
+
+- 2026-03-05 13:38  GYM-1                         Badge denied — anti-passback  ref=VIS-3703
+
+
+Week 2 — 2026-03-09 to 2026-03-13
+
+- 2026-03-12 13:35  GYM-1                         After-hours entry (approved OT)  ref=SEC-1792
+
+- 2026-03-13 15:37  DOC-STORE (records room)      Badge denied — expired credential  ref=VIS-5457
+
+- 2026-03-11 12:07  LOBBY-1 (main doors)          Badge denied — expired credential  ref=SEC-2965
+
+- 2026-03-13 19:14  LOBBY-2 (badge-in)            Badge granted — employee  ref=VIS-7326
+
+- 2026-03-13 15:02  DOC-STORE (records room)      Door forced alarm — facilities dispatched
+  ref=OPS-2489
+
+- 2026-03-11 18:26  SEV-3 (server room)           Door forced alarm — facilities dispatched
+  ref=OPS-1344
+
+- 2026-03-11 11:34  GYM-1                         Door forced alarm — facilities dispatched
+  ref=VIS-9709
+
+- 2026-03-11 12:21  PARKING-GATE                  Tailgate alarm cleared by security  ref=VIS-2831
+
+- 2026-03-09 19:46  DOC-STORE (records room)      Tailgate alarm cleared by security  ref=SEC-8276
+
+- 2026-03-13 11:13  LOBBY-1 (main doors)          Badge denied — expired credential  ref=VIS-1935
+
+- 2026-03-09 16:28  LOBBY-1 (main doors)          Delivery accepted at receiving  ref=OPS-5223
+
+- 2026-03-11 15:27  GYM-1                         After-hours entry (approved OT)  ref=OPS-4485
+
+- 2026-03-13 13:41  DOC-STORE (records room)      Badge granted — employee  ref=OPS-2557
+
+- 2026-03-13 20:04  LOBBY-2 (badge-in)            Delivery accepted at receiving  ref=VIS-6559
+
+- 2026-03-10 17:11  LOBBY-2 (badge-in)            Door forced alarm — facilities dispatched
+  ref=SEC-1031
+
+- 2026-03-10 12:38  PARKING-GATE                  Delivery accepted at receiving  ref=FAC-9745
+
+
+Week 3 — 2026-03-16 to 2026-03-20
+
+- 2026-03-19 09:35  GYM-1                         Delivery accepted at receiving  ref=VIS-8971
+
+- 2026-03-20 07:12  LOBBY-2 (badge-in)            Visitor checked out  ref=OPS-8423
+
+- 2026-03-16 07:01  GYM-1                         Visitor checked in (sponsored)  ref=VIS-2931
+
+- 2026-03-17 15:17  LOBBY-2 (badge-in)            Badge granted — employee  ref=OPS-9632
+
+- 2026-03-18 09:32  PARKING-GATE                  Delivery accepted at receiving  ref=VIS-6862
+
+- 2026-03-20 19:44  LOBBY-2 (badge-in)            Delivery accepted at receiving  ref=VIS-3671
+
+- 2026-03-16 08:22  DOC-STORE (records room)      Badge granted — contractor (escorted zone)
+  ref=VIS-4618
+
+- 2026-03-20 18:04  PARKING-GATE                  Visitor checked out  ref=VIS-5158
+
+- 2026-03-20 07:02  LOBBY-1 (main doors)          Badge granted — employee  ref=OPS-9388
+
+- 2026-03-17 15:25  GYM-1                         Badge granted — contractor (escorted zone)
+  ref=VIS-9781
+
+- 2026-03-20 07:57  SEV-3 (server room)           Badge granted — contractor (escorted zone)
+  ref=VIS-4844
+
+- 2026-03-20 13:27  DOC-STORE (records room)      Badge denied — expired credential  ref=FAC-3686
+
+- 2026-03-18 09:29  PARKING-GATE                  Badge denied — anti-passback  ref=OPS-8371
+
+- 2026-03-16 21:08  LOBBY-2 (badge-in)            Visitor checked in (sponsored)  ref=OPS-1427
+
+- 2026-03-20 10:29  GYM-1                         After-hours entry (approved OT)  ref=FAC-2394
+
+- 2026-03-18 13:12  DOC-STORE (records room)      Visitor checked out  ref=FAC-6467
+
+
+Week 4 — 2026-03-23 to 2026-03-27
+
+- 2026-03-26 07:25  GYM-1                         Badge granted — employee  ref=FAC-6297
+
+- 2026-03-26 19:16  SEV-3 (server room)           Door forced alarm — facilities dispatched
+  ref=OPS-6609
+
+- 2026-03-23 08:58  DOC-STORE (records room)      Delivery accepted at receiving  ref=SEC-9615
+
+- 2026-03-24 17:17  LOBBY-2 (badge-in)            Delivery accepted at receiving  ref=OPS-2126
+
+- 2026-03-25 13:58  DOC-STORE (records room)      After-hours entry (approved OT)  ref=FAC-4216
+
+- 2026-03-27 18:54  LOBBY-2 (badge-in)            Badge denied — expired credential  ref=OPS-7991
+
+- 2026-03-27 07:40  PARKING-GATE                  Tailgate alarm cleared by security  ref=OPS-8967
+
+- 2026-03-26 10:08  GYM-1                         Badge granted — employee  ref=FAC-8458
+
+- 2026-03-23 07:31  LOBBY-2 (badge-in)            Badge granted — employee  ref=FAC-2626
+
+- 2026-03-25 12:06  SEV-3 (server room)           Door forced alarm — facilities dispatched
+  ref=OPS-5571
+
+- 2026-03-25 07:52  SEV-3 (server room)           Visitor checked in (sponsored)  ref=SEC-8075
+
+- 2026-03-24 14:54  LOBBY-1 (main doors)          Tailgate alarm cleared by security  ref=SEC-2610
+
+- 2026-03-23 21:35  LOBBY-2 (badge-in)            After-hours entry (approved OT)  ref=SEC-7761
+
+- 2026-03-25 21:50  DOC-STORE (records room)      Badge granted — contractor (escorted zone)
+  ref=OPS-1545
+
+- 2026-03-27 11:04  LOBBY-1 (main doors)          Visitor checked in (sponsored)  ref=OPS-3792
+
+- 2026-03-24 11:25  LOBBY-2 (badge-in)            Badge granted — contractor (escorted zone)
+  ref=FAC-4590
+
+
+Facilities notes (March)
+
+- 2026-03-09: LOADING dock door sensor recalibrated after 2 false forced alarms. No entry occurred.
+- 2026-03-17: SEV-3 anti-passback exception for vendor maintenance window (approved, escorted,
+  logged).
+- 2026-03-24: Two expired contractor badges not renewed — access removed same day (OPS-02 AR-01
+  input).
+- 2026-03-30: Quarterly fire-drill evacuation completed in 6m12s; all zones clear (POL-08 test
+  evidence).
+
+Export: badge system 2026-04-01. Owner: Workplace Operations Manager. Retention: 3 years (POL-03).

@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>ENG-05 — Release Notes 2026.1 to 2026.6</title>
+<style>body{font-family:Arial,sans-serif;max-width:980px;margin:32px auto;padding:0 20px;color:#222c37;line-height:1.55}h1{color:#17324d;border-bottom:2px solid #17324d;padding-bottom:6px}h2{color:#2e6e9e;margin-top:28px}table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}th{background:#17324d;color:#fff;padding:7px;text-align:left}td{border:1px solid #b8c2cc;padding:6px;vertical-align:top}tr:nth-child(even) td{background:#eef2f7}.note{font-style:italic;color:#5b6572;border-left:3px solid #2e6e9e;padding-left:10px}.meta{color:#5b6572}</style></head><body>
+<p class="meta">Asterline Systems, Inc. | ENG-05 | Owner: Head of Product Operations | 2026-04-15</p>
+<h1>DocuSama release notes — 2026.1 to 2026.6</h1>
+<p>Newest first. Breaking changes are called out explicitly; deprecations carry a removal version. Release trains ship Tuesdays; hotfixes are marked. Full API contracts: ENG-02.</p>
+<h2>2026.6 — 2026-06-02 (planned)</h2>
+<ul><li>Workspace-scoped sharing defaults become mandatory for new tenants</li><li>Bulk export gains legal-hold pre-checks and checksum receipts</li><li>Usage API adds per-endpoint error breakdown (ENG-06 grain)</li></ul>
+<p>Rollout: 10% canary (staff tenants) for 24h, then 50%, then full. Rollback window 7 days except where marked breaking. Known issues and workarounds, if any, are listed on the status page under Releases before the train reaches 50%.</p>
+<ul><li>Compatibility: API clients pinned to /v2 are unaffected unless a breaking row appears above.</li><li>Data migrations: any backfill runs dual-read first (ENG-04 expander pattern); tenant-visible counts are reconciled before cutover.</li></ul>
+<h2>2026.5 — 2026-05-05 (planned)</h2>
+<ul><li>Citation-precision eval gate tightened to ≥97% for promotion</li><li>OCR routing prefers native text where density ≥ 40 chars/page</li></ul>
+<p>Rollout: 10% canary (staff tenants) for 24h, then 50%, then full. Rollback window 7 days except where marked breaking. Known issues and workarounds, if any, are listed on the status page under Releases before the train reaches 50%.</p>
+<ul><li>Compatibility: API clients pinned to /v2 are unaffected unless a breaking row appears above.</li><li>Data migrations: any backfill runs dual-read first (ENG-04 expander pattern); tenant-visible counts are reconciled before cutover.</li></ul>
+<h2>2026.4 — 2026-04-07</h2>
+<ul><li>Conversation scope revalidation on every turn (membership changes apply next message)</li><li>Streaming answers validate citations before persistence; provisional answers are never cached</li></ul>
+<p>Rollout: 10% canary (staff tenants) for 24h, then 50%, then full. Rollback window 7 days except where marked breaking. Known issues and workarounds, if any, are listed on the status page under Releases before the train reaches 50%.</p>
+<ul><li>Compatibility: API clients pinned to /v2 are unaffected unless a breaking row appears above.</li><li>Data migrations: any backfill runs dual-read first (ENG-04 expander pattern); tenant-visible counts are reconciled before cutover.</li></ul>
+<h2>2026.3 — 2026-03-03</h2>
+<ul><li>Half-precision vector storage migration completes (312 GB footprint)</li><li>Workspace listing honors includeGlobal; usage grain corrected to unique versions</li></ul>
+<p>Rollout: 10% canary (staff tenants) for 24h, then 50%, then full. Rollback window 7 days except where marked breaking. Known issues and workarounds, if any, are listed on the status page under Releases before the train reaches 50%.</p>
+<ul><li>Compatibility: API clients pinned to /v2 are unaffected unless a breaking row appears above.</li><li>Data migrations: any backfill runs dual-read first (ENG-04 expander pattern); tenant-visible counts are reconciled before cutover.</li></ul>
+<h2>2026.2 — 2026-02-03</h2>
+<ul><li>Tenant-scoped retrieval predicates enforced in SQL tool and version diff paths</li><li>Webhook delivery adds dead-letter queue with replay</li></ul>
+<p>Rollout: 10% canary (staff tenants) for 24h, then 50%, then full. Rollback window 7 days except where marked breaking. Known issues and workarounds, if any, are listed on the status page under Releases before the train reaches 50%.</p>
+<ul><li>Compatibility: API clients pinned to /v2 are unaffected unless a breaking row appears above.</li><li>Data migrations: any backfill runs dual-read first (ENG-04 expander pattern); tenant-visible counts are reconciled before cutover.</li></ul>
+<h2>2026.1 — 2026-01-06</h2>
+<ul><li>Passkey enrollment GA for all staff tenants</li><li>Admin MFA downgrade path removed</li></ul>
+<p>Rollout: 10% canary (staff tenants) for 24h, then 50%, then full. Rollback window 7 days except where marked breaking. Known issues and workarounds, if any, are listed on the status page under Releases before the train reaches 50%.</p>
+<ul><li>Compatibility: API clients pinned to /v2 are unaffected unless a breaking row appears above.</li><li>Data migrations: any backfill runs dual-read first (ENG-04 expander pattern); tenant-visible counts are reconciled before cutover.</li></ul>
+<h2>Upgrade guidance</h2>
+<ul><li>Pin API clients to major version; minor releases are additive.</li><li>Re-run your ingestion idempotency tests after 2026.4 (scope revalidation changes error codes for revoked members to forbidden_scope).</li><li>Budget for the 2026.6 usage-API change: per-endpoint breakdowns may increase monthly export volume roughly 3×.</li></ul>
+<h2>Release compatibility matrix</h2><table><thead><tr><th>Release</th><th>API version</th><th>Breaking changes</th><th>Rollback window</th></tr></thead><tbody>
+<tr><td>2026.1</td><td>v2.3</td><td>Admin MFA: FIDO2/passkey required by 2026-02-01</td><td>7 days (auth config only)</td></tr>
+<tr><td>2026.2</td><td>v2.3</td><td>None — additive webhook DLQ + replay</td><td>7 days</td></tr>
+<tr><td>2026.3</td><td>v2.4</td><td>Usage grain corrected (unique versions); signing clients unaffected</td><td>7 days (reporting only)</td></tr>
+<tr><td>2026.4</td><td>v2.4</td><td>Keyless uploads rejected (400)</td><td>Config-forward only</td></tr>
+<tr><td>2026.5 (planned)</td><td>v2.5</td><td>Citation gate 97% for promotions (internal)</td><td>7 days</td></tr>
+<tr><td>2026.6 (planned)</td><td>v2.5</td><td>Sharing defaults mandatory for new tenants</td><td>Tenant-creation only</td></tr>
+</tbody></table>
+<p class="note">Owner: Head of Product Operations. Status page mirrors these dates for customer tenants.</p>
+</body></html>

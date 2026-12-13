@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>SUP-03 — Incident INC-2026-0419 Customer Communication Record</title>
+<style>body{font-family:Arial,sans-serif;max-width:980px;margin:32px auto;padding:0 20px;color:#222c37;line-height:1.55}h1{color:#17324d;border-bottom:2px solid #17324d;padding-bottom:6px}h2{color:#2e6e9e;margin-top:28px}table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}th{background:#17324d;color:#fff;padding:7px;text-align:left}td{border:1px solid #b8c2cc;padding:6px;vertical-align:top}tr:nth-child(even) td{background:#eef2f7}.note{font-style:italic;color:#5b6572;border-left:3px solid #2e6e9e;padding-left:10px}.meta{color:#5b6572}</style></head><body>
+<p class="meta">Asterline Systems, Inc. | SUP-03 | Owner: Incident Management Director | 2026-04-15</p>
+<h1>Incident INC-2026-0419 — customer communication record</h1>
+<p>Malware-scanning queue saturation following a database failover, 19 April 2026, 08:12–12:20 PT. 23 enterprise tenants experienced ingestion delays up to 3h50m. No document was processed without a security verdict, and no data was lost. This HTML record is the exported communication log from the incident system: every external message, in order, with the internal decision log summarized in Section 3.</p>
+<h1>1. External communications (chronological)</h1>
+<h2>All customer-facing updates issued</h2><table><thead><tr><th>Time</th><th>Channel / audience</th><th>Message (abridged verbatim)</th></tr></thead><tbody>
+<tr><td>2026-04-19 08:42 PT</td><td>Status page + email (Enterprise)</td><td>Investigating: elevated error rates on ingestion for some tenants. No data loss. Next update in 30 minutes.</td></tr>
+<tr><td>09:15</td><td>Status page</td><td>Root cause isolated to a database failover during maintenance. Ingestion paused safely; retrieval unaffected.</td></tr>
+<tr><td>09:47</td><td>Email (affected tenants)</td><td>Malware scanning queue is the bottleneck (detail). Uploads accepted and stored; processing delayed. Credits policy applies (SLA schedule).</td></tr>
+<tr><td>10:30</td><td>Status page</td><td>Scanning capacity doubled; queue draining. New uploads processing within ~20 minutes.</td></tr>
+<tr><td>11:05</td><td>Email (affected tenants)</td><td>95% of queued items processed. Remaining items are large scanned files requiring OCR (AI-01 routing).</td></tr>
+<tr><td>12:20</td><td>Status page</td><td>All queues within normal ranges for 30 minutes. Monitoring continues; postmortem within 5 business days.</td></tr>
+<tr><td>2026-04-24</td><td>Postmortem (published)</td><td>Database failover did not complete index maintenance on the standby; scanning workers correctly refused to proceed without verdicts. No files were processed without scanning.</td></tr>
+</tbody></table>
+<h1>2. What customers were told, and why</h1>
+<ul><li>First notice at 08:42 — 30 minutes after impact confirmation, inside the 60-minute P1 target for initial notice (POL-08).</li><li>The 09:47 email named the actual bottleneck (scanning) rather than a generic &#x27;processing delays&#x27;, because account teams were already receiving &#x27;stuck at security&#x27; screenshots from customers.</li><li>Service-credit language was included proactively (09:47) with the SLA schedule attached, which reduced inbound ticket volume by roughly half versus INC-2026-0314 (ENG-03), where credits were mentioned only on request.</li></ul>
+<h1>3. Internal decision log (summary)</h1>
+<h2>Internal decisions</h2><table><thead><tr><th>Time</th><th>Decision</th><th>Decider</th></tr></thead><tbody>
+<tr><td>08:31</td><td>Declare P1; pause non-urgent backfill to protect scanning capacity for interactive uploads</td><td>Incident Commander</td></tr>
+<tr><td>09:02</td><td>Reject proposal to bypass scanning for &#x27;trusted tenants&#x27; — policy invariant, no exceptions by tenant tier</td><td>CISO</td></tr>
+<tr><td>09:40</td><td>Double scanning workers; pre-authorize overtime for queue verification sampling</td><td>VP Engineering</td></tr>
+<tr><td>11:30</td><td>Begin recovery verification sampling (50 versions end to end) before &#x27;resolved&#x27;</td><td>Document Platform Lead</td></tr>
+<tr><td>12:20</td><td>Declare resolved after 30 min normal ranges + sampling clean</td><td>Incident Commander</td></tr>
+</tbody></table>
+<h1>4. Follow-up</h1>
+<p>Postmortem published 24 April with three corrective actions: failover runbook must include index-maintenance verification on standbys; scanning capacity alerting gains a per-tenant fairness view (one tenant&#x27;s backlog cannot starve others silently); and the status-page template now requires a named bottleneck and next-update time in the first message. Two enterprise renewals in May include the incident in their security review packets (SUP-07) with this record attached.</p>
+<p class="note">Export: incident system, 2026-04-28. Owner: Incident Management Director. Companion: ENG-03 (different incident, March).</p>
+</body></html>

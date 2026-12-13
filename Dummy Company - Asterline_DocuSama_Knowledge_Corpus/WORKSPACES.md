@@ -1,153 +1,137 @@
-# Asterline Corpus — Global and Workspace Catalogue
+# Asterline Corpus — Global and Workspace Catalogue (v2: unique documents)
 
-Filing map for the 50-document Asterline corpus under DocuSama's scope
-contract (`backend/services/conversation_scope.py`):
+56 unique logical documents — one file each, all formats DocuSama ingests
+(PDF, DOCX, PPTX, XLSX, CSV, PNG, HTML, MD, TXT). No file duplicates another's
+content. Filing mirrors `backend/services/conversation_scope.py`: Global =
+`scope=global`, `workspaceId=NULL` (every member, every workspace); Workspace =
+`scope=workspace`, `workspaceId=<workspace>` (members of that workspace only).
 
-| Filing | DocuSama fields | Who can retrieve it |
-|---|---|---|
-| **Global** (`01_Global/`) | `scope=global`, `workspaceId=NULL` | Every organization member — in global chat and inside every workspace |
-| **Workspace** (`02_Workspaces/<workspace>/`) | `scope=workspace`, `workspaceId=<workspace>` | Members of that workspace only (global documents remain visible alongside) |
+## Global (`01_Global`) — 12 documents
 
-A document is filed Global only when it (1) sets rules/reference for the
-whole company rather than one department, (2) is expected to be followed
-or consulted by every employee, and (3) contains no department-confidential
-operating detail. Everything else belongs to the owning team's workspace.
-Customer-facing or public does **not** by itself make a document Global:
-owner-controlled product/commercial documents stay in their workspace.
+| Code | Title | Format | Extent | Owner |
+|---|---|---|---|---|
+| `POL-01` | Employee Code of Conduct and Ethics Handbook | DOCX | 3 tables, 38 paragraphs | Chief People Officer |
+| `POL-02` | Information Security and Acceptable Use Policy | PDF | 8 pages | Chief Information Security Officer |
+| `POL-03` | Privacy, Data Classification and Records Retention Schedule | PDF | 9 pages | Privacy Officer and General Counsel |
+| `POL-04` | Corporate Strategy and FY26 Operating Plan | PPTX | 11 slides | Chief Executive Officer |
+| `POL-05` | Board Governance and Delegated Authority Matrix | PDF | 8 pages | Corporate Secretary |
+| `POL-06` | Enterprise Glossary and Acronyms | HTML | 14088 chars | Knowledge Management Lead |
+| `POL-07` | FY26 Compensation Bands and Benefits Costs | XLSX | 5 sheets, 222 formulas | Chief People Officer |
+| `POL-08` | Business Continuity and Disaster Recovery Plan | PDF | 7 pages | Chief Operating Officer |
+| `POL-09` | All-Employee IT and Workplace Quick Guide | MD | 82 lines | IT Operations Manager |
+| `POL-10` | Organization Chart and Headcount by Function FY26 | PNG | 2600×1800 px image | Chief People Officer |
+| `POL-11` | Company Announcements Archive 2024-2026 | TXT | 195 lines | Chief of Staff |
+| `POL-12` | Office Locations Facilities and Emergency Contacts Directory | CSV | 42 data rows | Director of Workplace Operations |
 
-## Global — 14 documents (`01_Global/`)
-
-Company-wide policies and company-wide standards/reference. Import these
-once as global documents; do not copy them into each workspace.
-
-| Code | Title | Owner |
-|---|---|---|
-| `POL-01` | Code of Conduct and Workplace Ethics | Chief People Officer |
-| `POL-02` | Information Security and Acceptable Use | Chief Information Security Officer |
-| `POL-03` | Privacy, Data Classification, and Personal Data Handling | Privacy Officer |
-| `POL-04` | Records Retention, Legal Hold, and Defensible Deletion | General Counsel |
-| `POL-05` | Workplace Safety, Facilities, and Emergency Readiness | Director of Workplace Operations |
-| `POL-06` | Enterprise Risk Management and Internal Controls | Chief Financial Officer and Risk Council |
-| `POL-07` | Third-Party Risk and External Service Approval | Chief Procurement Officer |
-| `POL-08` | People Operations, Leave, and Flexible Work | Chief People Officer |
-| `POL-09` | Business Continuity and Enterprise Recovery | Chief Operating Officer |
-| `POL-10` | Speak-Up, Investigations, and Non-Retaliation | General Counsel and Chief People Officer |
-| `MISC-05` | Brand Voice, Editorial Standards, and Claims Review | Chief Marketing Officer |
-| `MISC-06` | Corporate Strategy, Objectives, and Operating Metrics | Chief Executive Officer |
-| `MISC-09` | Board Governance, Decisions, and Delegated Authority | Corporate Secretary |
-| `MISC-10` | Enterprise Glossary, Acronyms, and Knowledge Map | Knowledge Management Lead |
-
-## Workspace: Finance and Accounting — 10 documents (`02_Workspaces/Finance_and_Accounting/`)
+## Workspace: Finance and Accounting (`02_Workspaces/Finance_and_Accounting`)
 
 - **Owning teams:** Controller organization, Treasury, Revenue Operations, Tax, Payroll, Finance Operations
-- **Purpose:** Month-end close, accounting and revenue recognition, budgeting/forecasting, treasury, payables, billing/receivables, tax, payroll/equity accounting, expenses, and financial-reporting/audit control evidence. Department procedures and control evidence — not company policy (company-wide control expectations live in Global).
+- **Purpose:** Budget model, financial statements, general ledger, payables, treasury reconciliations, billing/collections, tax calendar, payroll register, and expense audit evidence.
 - **Membership guidance:** Finance staff and explicitly granted auditors/approvers only.
 
-| Code | Title | Owner |
-|---|---|---|
-| `FIN-01` | Finance Operating Manual and Month-End Close | Controller |
-| `FIN-02` | Corporate Accounting and Revenue Recognition | Technical Accounting Manager |
-| `FIN-03` | Annual Budget, Rolling Forecast, and Scenario Planning | VP Finance and Business Partners |
-| `FIN-04` | Treasury, Liquidity, and Bank Account Controls | Treasurer |
-| `FIN-05` | Accounts Payable, Vendor Master, and Payment Runs | Accounts Payable Manager |
-| `FIN-06` | Billing, Accounts Receivable, Credit, and Collections | Director of Revenue Operations |
-| `FIN-07` | Tax Operations and Regulatory Filing Calendar | Head of Tax |
-| `FIN-08` | Payroll, Equity, and Benefits Accounting | Payroll Director and Controller |
-| `FIN-09` | Employee Expenses, Travel, and Corporate Cards | Finance Operations Manager |
-| `FIN-10` | Financial Reporting, Audit, and Control Evidence | Corporate Controller |
+## Finance and Accounting (`02_Workspaces/Finance_and_Accounting`) — 9 documents
 
-## Workspace: Product and Platform Engineering — 9 documents (`02_Workspaces/Product_and_Platform_Engineering/`)
+| Code | Title | Format | Extent | Owner |
+|---|---|---|---|---|
+| `FIN-01` | FY26 Annual Budget Model and Monthly Forecast | XLSX | 8 sheets, 185 formulas | VP Finance and Business Partners |
+| `FIN-02` | Q1 FY26 Financial Statements and Board Finance Pack | PDF | 27 pages | Corporate Controller |
+| `FIN-03` | General Ledger Journal Extract January to March 2026 | CSV | 620 data rows | Controller |
+| `FIN-04` | Accounts Payable Aging and Vendor Master | XLSX | 5 sheets, 366 formulas | Accounts Payable Manager |
+| `FIN-05` | Treasury Bank Reconciliation Report March 2026 | DOCX | 3 tables, 25 paragraphs | Treasurer |
+| `FIN-06` | Billing Receivables and Collections Review Q1 FY26 | PPTX | 11 slides | Director of Revenue Operations |
+| `FIN-07` | Tax Filing Calendar and Entity Register 2026 | DOCX | 2 tables, 24 paragraphs | Head of Tax |
+| `FIN-08` | Payroll Register April 2026 Pay Cycle | XLSX | 4 sheets, 722 formulas | Payroll Director |
+| `FIN-09` | Expense and Corporate Card Policy Exceptions Audit | PDF | 10 pages | Finance Operations Manager |
 
-- **Owning teams:** VP Engineering organization: Backend Platform, Document Platform, Database Reliability, Storage Platform, application/backend security, Developer Relations, Data Governance
-- **Purpose:** Product architecture and system boundaries, upload/versioning/tenant ownership, ingestion queue/leases/idempotency, malware scanning and file validation, multi-tenant API authorization, PostgreSQL/pgvector data contracts, object storage/encryption/lifecycle, the public API reference, and the operational data dictionary.
+## Workspace: Product and Platform Engineering (`02_Workspaces/Product_and_Platform_Engineering`)
+
+- **Owning teams:** VP Engineering organization: Backend Platform, Document Platform, Database Reliability, Storage Platform, application/backend security, Developer Relations
+- **Purpose:** System architecture, public API reference, incident postmortems, database capacity planning, release notes, usage metering, roadmap, penetration-test findings, data dictionary, and on-call runbooks.
 - **Membership guidance:** Engineering and data-platform staff.
 
-| Code | Title | Owner |
-|---|---|---|
-| `ENG-01` | DocuSama Product Architecture and System Boundaries | VP Engineering |
-| `ENG-02` | Document Upload, Versioning, and Tenant Ownership | Backend Platform Lead |
-| `ENG-03` | Ingestion Queue, Leases, Retries, and Idempotency | Document Platform Lead |
-| `ENG-04` | Malware Scanning and File Validation | Application Security Lead |
-| `ENG-06` | Multi-Tenant API Authorization and Security Boundaries | Backend Security Lead |
-| `ENG-07` | PostgreSQL, pgvector, and Data Contract Operations | Database Reliability Lead |
-| `ENG-08` | Object Storage, Encryption, and Document Lifecycle | Storage Platform Lead |
-| `MISC-02` | Public API and Integration Reference | Developer Relations Lead |
-| `MISC-07` | Operational Data Dictionary and Benchmark Dataset | Data Governance Lead |
+## Product and Platform Engineering (`02_Workspaces/Product_and_Platform_Engineering`) — 10 documents
 
-## Workspace: Document Intelligence and AI — 3 documents (`02_Workspaces/Document_Intelligence_and_AI/`)
+| Code | Title | Format | Extent | Owner |
+|---|---|---|---|---|
+| `ENG-01` | DocuSama System Architecture and Data Flow Design | PDF | 7 pages | VP Engineering |
+| `ENG-02` | DocuSama Public API Reference v2.4 | MD | 175 lines | Developer Relations Lead |
+| `ENG-03` | Incident Postmortem INC-2026-0314 Ingestion Queue Stall | DOCX | 2 tables, 31 paragraphs | Document Platform Lead |
+| `ENG-04` | PostgreSQL Capacity Plan and Sharding Triggers FY26 | PDF | 7 pages | Database Reliability Lead |
+| `ENG-05` | Release Notes 2026.1 to 2026.6 | HTML | 6560 chars | Head of Product Operations |
+| `ENG-06` | Customer API Usage Metering Export March 2026 | CSV | 900 data rows | Backend Platform Lead |
+| `ENG-07` | Product Roadmap Review and Commitments H2 FY26 | PPTX | 8 slides | Chief Product Officer |
+| `ENG-08` | External Penetration Test Report Summary 2026 Q1 | PDF | 7 pages | Application Security Lead |
+| `ENG-09` | Operational Data Dictionary Core Entities v3 | XLSX | 4 sheets, 0 formulas | Data Governance Lead |
+| `ENG-10` | On-Call Runbook Ingestion Queue Recovery | MD | 76 lines | Document Operations Manager |
+
+## Workspace: Document Intelligence and AI (`02_Workspaces/Document_Intelligence_and_AI`)
 
 - **Owning teams:** Document Intelligence, Applied AI, and AI Platform leads
-- **Purpose:** Docling extraction/OCR/visual fallback, retrieval/ranking/citation integrity, and agentic RAG/tool-use/answer guardrails. Extraction- and model-quality material, kept separate from platform infrastructure.
+- **Purpose:** Extraction quality evaluation, retrieval benchmarks, RAG guardrail policy, OCR/vision cost analysis, pipeline architecture, and the model/prompt registry.
 - **Membership guidance:** Document intelligence and applied-AI staff.
 
-| Code | Title | Owner |
-|---|---|---|
-| `ENG-05` | Docling Extraction, OCR, and Visual Fallback | Document Intelligence Lead |
-| `ENG-09` | Retrieval, Ranking, and Citation Integrity | Applied AI Lead |
-| `ENG-10` | Agentic RAG, Tool Use, and Answer Guardrails | AI Platform Lead |
+## Document Intelligence and AI (`02_Workspaces/Document_Intelligence_and_AI`) — 6 documents
 
-## Workspace: Customer Support and Success — 4 documents (`02_Workspaces/Customer_Support_and_Success/`)
+| Code | Title | Format | Extent | Owner |
+|---|---|---|---|---|
+| `AI-01` | Extraction Quality Evaluation Report 2026 Q1 | PDF | 7 pages | Document Intelligence Lead |
+| `AI-02` | Retrieval Benchmark Results and Model Comparison | XLSX | 6 sheets, 23 formulas | Applied AI Lead |
+| `AI-03` | Agentic RAG Guardrails Tool Policy and Red Team Cases | DOCX | 3 tables, 28 paragraphs | AI Platform Lead |
+| `AI-04` | OCR and Vision Model Cost and Quality Analysis | PPTX | 8 slides | Document Intelligence Lead |
+| `AI-05` | Document Intelligence Pipeline Architecture Diagram | PNG | 2600×1650 px image | Document Intelligence Lead |
+| `AI-06` | Model and Prompt Registry FY26 | CSV | 85 data rows | AI Platform Lead |
+
+## Workspace: Customer Support and Success (`02_Workspaces/Customer_Support_and_Success`)
 
 - **Owning teams:** VP Customer Experience, VP Customer Success, Support Engineering, Trust Operations
-- **Purpose:** Support intake and case ownership, customer success/adoption/renewal health, trust-center customer assurance and audit requests, and support escalation/safe diagnostics. Customer-handling procedures.
+- **Purpose:** Support ticket history, customer health and renewal risk, incident communications, voice-of-customer synthesis, escalation playbook, QBR materials, and trust-center questionnaire responses.
 - **Membership guidance:** Support, customer-success, and trust-operations staff.
 
-| Code | Title | Owner |
-|---|---|---|
-| `OPS-01` | Customer Support Intake and Case Ownership | VP Customer Experience |
-| `OPS-03` | Customer Success, Adoption, and Renewal Health | VP Customer Success |
-| `OPS-08` | Trust Center, Customer Assurance, and Audit Requests | Trust Operations Lead |
-| `OPS-10` | Support Escalation, Troubleshooting, and Safe Diagnostics | Support Engineering Manager |
+## Customer Support and Success (`02_Workspaces/Customer_Support_and_Success`) — 7 documents
 
-## Workspace: Customer Implementation and Commercial — 5 documents (`02_Workspaces/Customer_Implementation_and_Commercial/`)
+| Code | Title | Format | Extent | Owner |
+|---|---|---|---|---|
+| `SUP-01` | Support Ticket Export 2026 Q1 Closed Tickets | CSV | 750 data rows | VP Customer Experience |
+| `SUP-02` | Customer Health Scores and Renewal Risk Register | XLSX | 3 sheets, 448 formulas | VP Customer Success |
+| `SUP-03` | Incident INC-2026-0419 Customer Communication Record | HTML | 4974 chars | Incident Management Director |
+| `SUP-04` | Voice of Customer Interview Synthesis March 2026 | DOCX | 2 tables, 34 paragraphs | VP Customer Experience |
+| `SUP-05` | Support Escalation Playbook and Response Macros | MD | 74 lines | Support Engineering Manager |
+| `SUP-06` | Enterprise Customer QBR Deck Template and Q1 Reviews | PPTX | 8 slides | VP Customer Success |
+| `SUP-07` | Trust Center Security and Privacy Questionnaire Responses FY26 | PDF | 7 pages | Trust Operations Lead |
+
+## Workspace: Customer Implementation and Commercial (`02_Workspaces/Customer_Implementation_and_Commercial`)
 
 - **Owning teams:** Implementation, Product organization, Product Marketing, Revenue Operations/Deal Desk, Customer Education
-- **Purpose:** Customer onboarding/implementation, product catalog/plans/service commitments, customer segments/use cases/fit criteria, customer contracting/order forms/deal desk, and customer enablement/administrator training. Commercial terms material.
+- **Purpose:** Master services agreement template, sales pipeline and forecast, product catalog and pricing, onboarding plans, win/loss analysis, partner directory, and administrator training records.
 - **Membership guidance:** Implementation, product, marketing, revenue-operations, and education staff, plus named deal approvers.
 
-| Code | Title | Owner |
-|---|---|---|
-| `OPS-02` | Customer Onboarding and Implementation | Director of Implementation |
-| `MISC-01` | DocuSama Product Catalog, Plans, and Service Commitments | Chief Product Officer |
-| `MISC-03` | Customer Segments, Use Cases, and Fit Criteria | Product Marketing Director |
-| `MISC-04` | Customer Contracting, Order Forms, and Deal Desk | General Counsel and Revenue Operations |
-| `MISC-08` | Customer Enablement and Administrator Training | Customer Education Lead |
+## Customer Implementation and Commercial (`02_Workspaces/Customer_Implementation_and_Commercial`) — 7 documents
 
-## Workspace: IT, Workplace and Operations — 5 documents (`02_Workspaces/IT_Workplace_and_Operations/`)
+| Code | Title | Format | Extent | Owner |
+|---|---|---|---|---|
+| `COM-01` | Master Services Agreement Template with Schedules | DOCX | 3 tables, 42 paragraphs | General Counsel |
+| `COM-02` | FY26 Sales Pipeline Coverage and Forecast | XLSX | 5 sheets, 282 formulas | Revenue Operations Manager |
+| `COM-03` | DocuSama Product Catalog Plans Features and SKU Pricing 2026 | PDF | 8 pages | Chief Product Officer |
+| `COM-04` | Customer Onboarding Plans Portal Export April 2026 | HTML | 5234 chars | Director of Implementation |
+| `COM-05` | Win Loss Analysis and Competitive Deal Review H1 FY26 | PPTX | 8 slides | Product Marketing Director |
+| `COM-06` | Partner and Reseller Directory 2026 | CSV | 140 data rows | Head of Partnerships |
+| `COM-07` | Administrator Training Curriculum and Completion Tracker | XLSX | 4 sheets, 784 formulas | Customer Education Lead |
 
-- **Owning teams:** IT Operations, IT Asset Management, Workplace Operations, Incident Management, Document Operations
-- **Purpose:** Internal IT helpdesk and identity lifecycle, hardware/software asset inventory, workplace administration/travel/visitor management, incident command and customer communications, and document-processing operations/queue recovery. Internal operations runbooks.
-- **Membership guidance:** IT, workplace, incident-management, and document-operations staff.
+## Workspace: IT, Workplace and Operations (`02_Workspaces/IT_Workplace_and_Operations`)
 
-| Code | Title | Owner |
-|---|---|---|
-| `OPS-04` | Incident Command, Severity, and Customer Communications | Incident Management Director |
-| `OPS-05` | Internal IT Helpdesk and Identity Lifecycle | IT Operations Manager |
-| `OPS-06` | Workplace Administration, Travel, and Visitor Management | Workplace Operations Manager |
-| `OPS-07` | Document Processing Operations and Queue Recovery | Document Operations Manager |
-| `OPS-09` | Hardware, Software, and Configuration Asset Inventory | IT Asset Manager |
+- **Owning teams:** IT Operations, IT Asset Management, Workplace Operations, Procurement Operations
+- **Purpose:** IT asset register, quarterly identity access review, facilities access logs, helpdesk operations dashboard, and signed procurement forms.
+- **Membership guidance:** IT, workplace, and procurement-operations staff.
 
-## Borderline calls (deliberate, reviewable)
+## IT, Workplace and Operations (`02_Workspaces/IT_Workplace_and_Operations`) — 5 documents
 
-- **MISC-05 Brand Voice** is Global: CMO-owned editorial/claims standards constrain any employee who publishes customer-facing material, and contain no confidential detail.
-- **MISC-06 Corporate Strategy** is Global: company objectives apply to every team and are reported company-wide.
-- **MISC-09 Board Governance** is Global: the document is the delegated-authority *framework* every employee needs before committing resources — not board minutes/materials, which the document itself keeps in the restricted board portal.
-- **MISC-10 Enterprise Glossary** is Global: canonical terminology for all functions.
-- **MISC-01 Product Catalog** and **MISC-02 Public API** are *not* Global despite being customer/developer-facing: they are owner-controlled, versioned commercial/developer commitments, so they live in their owning workspaces (Commercial; Platform Engineering).
-- **MISC-07 Operational Data Dictionary** is *not* Global: field-level operational detail for data producers/consumers, filed with Platform Engineering data contracts (ENG-07).
-- **ENG-04 Malware Scanning** is filed in Product and Platform Engineering (an upload-boundary security control, paired with ENG-06), not in Document Intelligence (extraction/model quality) and not Global (an operating control specification).
-- **OPS-04 Incident Command** is filed in IT, Workplace and Operations: it is the responders' playbook. The all-employee continuity expectations are POL-09, filed Global.
-- **OPS-07 Document Processing Operations** is filed in IT, Workplace and Operations: an on-call operations procedure. The system design it operates is ENG-03 in Product and Platform Engineering.
-- **OPS-08 Trust Center** is filed in Customer Support and Success: it is the customer-assurance desk's handling procedure; the commitments it cites remain governed by Global POL-02/POL-03.
+| Code | Title | Format | Extent | Owner |
+|---|---|---|---|---|
+| `OPS-01` | IT Asset Register and Lifecycle Schedule 2026 | XLSX | 4 sheets, 733 formulas | IT Asset Manager |
+| `OPS-02` | Quarterly Identity Access Review Q1 2026 | PDF | 8 pages | IT Operations Manager |
+| `OPS-03` | Facilities Access and Visitor Log Extract March 2026 | TXT | 177 lines | Workplace Operations Manager |
+| `OPS-04` | IT Helpdesk Operations Dashboard March 2026 | PNG | 2716×1827 px image | IT Operations Manager |
+| `OPS-05` | Signed Purchase Order PO-2026-0417 Receiving Form | PNG | 2000×2600 px image | Accounts Payable Manager |
 
-## Cross-workspace references
-
-`related_documents` in `manifest.csv` are informational cross-references by
-document code. Retrieval scope is unchanged by a reference: a workspace
-conversation sees its own workspace's documents plus Global documents, so a
-reference to another workspace's document is reachable only by members of
-that workspace (or when the controlling policy is itself Global). Review
-references before seeding conversations that must answer across workspaces.
-
-Machine-readable equivalent: `corpus_structure.json`. Per-document paths,
-companions, and scanned pages: `manifest.csv`.
+Machine-readable equivalent: `corpus_structure.json`. Per-file paths, hashes,
+extents and scanned pages: `manifest.csv`. Generator: `generate_corpus.py`.
