@@ -596,6 +596,10 @@ class RagOrchestrator:
 
             cache_hit = None
             cache_embedding = None
+            # Default matches _answer_agentic's own default: on the
+            # pending-needs-info path the cache probe (and its fingerprint)
+            # is skipped, but the fingerprint is still passed through.
+            agent_tool_fp = "none"
 
             # 4b. Pure-social preflight (both modes): a message that is
             # entirely a greeting/thanks/bye/identity question goes straight
