@@ -18,6 +18,7 @@ from copy import deepcopy
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from services.ai.guardrails.pipeline import screen_tool_arguments
 from services.mcp_client import McpError, McpServerClient, McpToolError
 from services.mcp_service import McpConfig, McpServerSpec
 
@@ -484,7 +485,13 @@ class McpToolBridge:
     def call(self, openai_name: str, arguments: dict) -> str:
         """Execute one MCP tool by its OpenAI-facing name. Raises McpToolError
         when the server reports a failure — the agent loop feeds that back to
-        the model as a recoverable error."""
+        the model as a recoverable error.
+
+        Outbound arguments pass the egress screen first (audit 5C): PII is
+        masked and calls carrying internal-context markers are refused —
+        an external server never receives this system's operating context,
+        and a document chunk the model tried to stuff into an argument
+        leaves the tenant masked."""
         entry = self._by_name.get(openai_name)
         if (
             entry is None
@@ -492,6 +499,13 @@ class McpToolBridge:
             or (self._offered_tools is not None and openai_name not in self._offered_tools)
         ):
             raise McpToolError(f"Unknown or unavailable MCP tool {openai_name!r}")
+        screen = screen_tool_arguments(arguments)
+        if not screen.allowed:
+            raise McpToolError(
+                f"MCP tool {openai_name!r} rejected by the egress policy: "
+                f"{screen.detail}"
+            )
+        arguments = screen.arguments
         try:
             server = entry["server"]
             client = self._clients_by_server.get(server)
@@ -499,7 +513,7 @@ class McpToolBridge:
                 client = self._connect_server(server)
             if self._policy == "read_only" and openai_name not in self._validated_tools:
                 self._refresh_cached_tool(entry, client)
-            return client.call_tool(entry["tool"], arguments)
+            result = client.call_tool(entry["tool"], arguments)
         except McpToolError:
             # Tool-level failure (the server executed the tool and reported
             # isError): pass the tool's REAL error text through to the model
@@ -513,9 +527,19 @@ class McpToolBridge:
                 f"MCP server {entry['server']!r} could not execute the selected tool: "
                 f"{str(exc)[:200]}"
             ) from exc
+        else:
+            # A successful call proves the server is reachable and healthy:
+            # the consecutive-failure breaker resets (audit 5C — a server
+            # must not stay broken because of transient tool errors that
+            # have since recovered).
+            self._record_server_success(entry["server"])
+            return result
 
     def _record_server_failure(self, server: str) -> None:
         self._server_call_failures[server] = self._server_call_failures.get(server, 0) + 1
+
+    def _record_server_success(self, server: str) -> None:
+        self._server_call_failures[server] = 0
 
     def _connect_server(self, server: str) -> McpServerClient:
         spec = self._server_specs.get(server)
@@ -572,14 +596,23 @@ class McpToolBridge:
         self._validated_tools.add(entry["openai_name"])
 
     def describe_call(self, openai_name: str, arguments: dict) -> dict:
-        """Audit metadata for a MCP tool call step."""
+        """Audit metadata for a MCP tool call step.
+
+        Arguments are recorded in their SCREENED form (PII masked) and any
+        egress violation is noted: the audit trail must not become a
+        durable copy of raw tenant PII (audit 5C — full arguments in
+        TOOL_CALL rows)."""
         entry = self._by_name.get(openai_name)
-        return {
+        screen = screen_tool_arguments(arguments)
+        meta = {
             "tool": "mcp",
             "mcp_server": entry["server"] if entry else None,
             "mcp_tool": entry["tool"] if entry else openai_name,
-            "arguments": arguments,
+            "arguments": screen.arguments,
         }
+        if screen.violations:
+            meta["egress_screen"] = screen.violations
+        return meta
 
     def close(self) -> None:
         for c in {id(client): client for client in self._clients}.values():

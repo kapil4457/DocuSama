@@ -651,11 +651,24 @@ class RetrievalService:
                 by_id[cid] = (row, False)
 
         if keyword_rows:
-            fused_ids = [
-                cid for cid, _ in sorted(
-                    rrf.items(), key=lambda item: (-item[1], item[0])
-                )[:top_k]
-            ]
+            # RRF fusion reapplies the per-document cap AFTER fusion: each
+            # signal already enforces per_doc internally, so without this
+            # recount one document could contribute up to 2 × per_doc chunks
+            # to the final set (audit §5D). The fused ranking walks in RRF
+            # order, admits at most per_doc chunks per document, and
+            # backfills from further-ranked chunks until top_k is reached.
+            fused_ids: list[str] = []
+            per_doc_count: dict[str, int] = {}
+            for cid, _score in sorted(
+                rrf.items(), key=lambda item: (-item[1], item[0])
+            ):
+                doc_id = str(by_id[cid][0]["document_id"])
+                if per_doc_count.get(doc_id, 0) >= max_per_doc:
+                    continue
+                per_doc_count[doc_id] = per_doc_count.get(doc_id, 0) + 1
+                fused_ids.append(cid)
+                if len(fused_ids) >= top_k:
+                    break
         else:
             fused_ids = [str(row["chunk_id"]) for row in vector_rows][:top_k]
 

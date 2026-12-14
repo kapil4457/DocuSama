@@ -80,6 +80,34 @@ class TestGlobalExceptionHandler(unittest.TestCase):
         self.assertIn("detail", payload)
         self.assertNotIn("request_body", payload)
 
+    def test_validation_error_never_echoes_submitted_input(self):
+        """Pydantic error dicts carry the raw `input` value (and `ctx` with
+        a body snippet for malformed JSON); the 422 response must strip
+        both — a malformed login body must not echo its password back."""
+        from fastapi.exceptions import RequestValidationError
+
+        exc = RequestValidationError([
+            {
+                "loc": ["body", "password"],
+                "msg": "string too short",
+                "type": "string_too_short",
+                "input": "super-secret-password",
+                "ctx": {"body": '{"password": "super-secret-password"}'},
+            },
+            {
+                "loc": ["body", "email"],
+                "msg": "value is not a valid email",
+                "type": "value_error",
+                "input": {"password": "super-secret-password", "email": 42},
+            },
+        ])
+        status, payload = asyncio.run(_handler_response(exc))
+        self.assertEqual(status, 422)
+        body_text = str(payload)
+        self.assertNotIn("super-secret-password", body_text)
+        for item in payload["detail"]:
+            self.assertEqual(set(item), {"loc", "msg", "type"})
+
 
 class TestChatErrorMapping(unittest.TestCase):
     """Non-stream endpoints must match the SSE safe-error family."""

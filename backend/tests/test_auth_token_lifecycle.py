@@ -276,6 +276,62 @@ class TestRefreshSessions(unittest.TestCase):
         with self.assertRaises(UnauthorizedError):
             rotate_refresh_session(self.db, self.user, foreign)
 
+    def test_famless_token_rejected_in_required_mode(self):
+        """A pre-persistence (fam-less) token with no session row must be
+        rejected while REFRESH_SESSION_REQUIRED is active — otherwise a
+        leaked legacy token could mint fresh sessions forever and reuse
+        detection could never trip for it."""
+        import datetime as _dt
+
+        from core import jwt_handler as jw
+        from services.refresh_sessions import (
+            RefreshSession,
+            rotate_refresh_session,
+        )
+
+        payload = jw._base_claims(
+            str(self.user.id), "refresh", _dt.timedelta(days=7)
+        )
+        assert "fam" not in payload
+        legacy = pyjwt.encode(
+            payload, jw._active_secret(), algorithm=jw.JWT_ALGORITHM,
+            headers={"kid": jw.active_key_id(), "typ": "JWT"},
+        )
+
+        with patch.dict(os.environ, {"REFRESH_SESSION_REQUIRED": "true"}):
+            with self.assertRaises(UnauthorizedError):
+                rotate_refresh_session(self.db, self.user, legacy)
+        # And no session row was silently bootstrapped for it.
+        self.assertEqual(self.db.query(RefreshSession).count(), 0)
+
+    def test_famless_token_bootstraps_only_in_rollout_mode(self):
+        """Rollout grace: with REFRESH_SESSION_REQUIRED=false a legacy
+        fam-less token is still admitted once and becomes tracked."""
+        import datetime as _dt
+
+        from core import jwt_handler as jw
+        from services.refresh_sessions import rotate_refresh_session
+
+        payload = jw._base_claims(
+            str(self.user.id), "refresh", _dt.timedelta(days=7)
+        )
+        legacy = pyjwt.encode(
+            payload, jw._active_secret(), algorithm=jw.JWT_ALGORITHM,
+            headers={"kid": jw.active_key_id(), "typ": "JWT"},
+        )
+
+        with patch.dict(os.environ, {"REFRESH_SESSION_REQUIRED": "false"}):
+            token2, session2 = rotate_refresh_session(self.db, self.user, legacy)
+        self.assertEqual(session2.status, "active")
+        # The successor is family-tracked: reuse detection applies from
+        # the very next rotation.
+        self.assertTrue(peek_claims(token2).get("fam"))
+        with patch.dict(os.environ, {"REFRESH_SESSION_REQUIRED": "false"}):
+            token3, _ = rotate_refresh_session(self.db, self.user, token2)
+            with self.assertRaises(UnauthorizedError):
+                rotate_refresh_session(self.db, self.user, token2)
+        self.assertNotEqual(token2, token3)
+
     def test_expired_session_rejected(self):
         from datetime import timedelta
 

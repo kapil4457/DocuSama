@@ -41,7 +41,7 @@ from database.models.chat import (
     MessageCategory,
     MessageRole,
 )
-from services.ai.config import AIConfig
+from services.ai.config import AIConfig, answer_language as _answer_language
 from services.ai.gateways.base import GatewayCancelled, GatewayError
 from services.ai.credits.service import AiCreditsExhaustedError
 from services.ai.rag.retrieval import RetrievalService, ScorePolicy
@@ -815,6 +815,7 @@ class RagOrchestrator:
                         mcp_bridge=mcp_bridge,
                         turn_id=turn_id,
                         turn_deadline=turn_deadline,
+                        cancel_event=effective_cancel,
                         cache_tool_fingerprint=agent_tool_fp,
                     )
                 finally:
@@ -909,6 +910,15 @@ class RagOrchestrator:
                     ),
                 }
 
+                # One tool fingerprint for the whole turn: cache probes AND
+                # the agentic escalation must key on the SAME value. The
+                # escalation previously defaulted to "none", so a document-only
+                # outcome of an escalated turn was cached under a fingerprint
+                # no probe ever computes — dead rows that evicted live ones.
+                agent_tool_fp = semantic_cache.tool_config_fingerprint_for(
+                    mcp_config, tool_calling_enabled=_user_tool_calling,
+                )
+
                 if (
                     typed_intent == "document_qa"
                     and decision.source == "documents"
@@ -924,12 +934,7 @@ class RagOrchestrator:
                         retrieval_metadata=retrieval_metadata,
                         turn_id=turn_id,
                         history_context=history_context,
-                        tool_config_fingerprint=(
-                            semantic_cache.tool_config_fingerprint_for(
-                                mcp_config,
-                                tool_calling_enabled=_user_tool_calling,
-                            )
-                        ),
+                        tool_config_fingerprint=agent_tool_fp,
                     )
                     if cache_hit is not None:
                         return cache_hit
@@ -961,13 +966,17 @@ class RagOrchestrator:
                         on_event=on_event,
                         on_token=on_token,
                         mcp_bridge=mcp_bridge,
-                        # The router already escalated this turn to external
-                        # tools — offer the full MCP surface in the loop.
+                        # "" is the UNFILTERED sentinel: the router already
+                        # escalated this turn to external tools, so the loop
+                        # must see the full MCP surface (None would re-derive
+                        # a lexical filter and could offer zero tools).
                         # Catalog filtering stays for agentic-mode tool
                         # selection, where there is no router decision.
-                        mcp_tool_query=None,
+                        mcp_tool_query="",
                         turn_id=turn_id,
                         turn_deadline=turn_deadline,
+                        cancel_event=effective_cancel,
+                        cache_tool_fingerprint=agent_tool_fp,
                     )
                 # (lease finally below closes the bridge for every other path)
             finally:
@@ -1796,6 +1805,7 @@ class RagOrchestrator:
         mcp_tool_query: str | None = None,
         turn_id: uuid.UUID | None = None,
         turn_deadline: float | None = None,
+        cancel_event=None,
         cache_tool_fingerprint: str = "none",
     ) -> ChatMessage:
         """Bounded tool-calling loop (RAG_MODE=agentic). The loop is the
@@ -1895,6 +1905,10 @@ class RagOrchestrator:
                         embed_fn=self._mcp_embed_fn(),
                         semantic_distance=config.mcp_semantic_distance,
                         deadline=turn_deadline,
+                        # A disconnect must abort this build's remote
+                        # connects immediately, not at the deadline: the
+                        # prewarm and pipeline builds already pass theirs.
+                        cancel_event=cancel_event,
                     )
 
         try:
@@ -2031,7 +2045,7 @@ class RagOrchestrator:
 
     _CHAT_SYSTEM = (
         "You are Dox, DocuSama's document chat assistant. Always reply in "
-        "English. Your name is "
+        f"{_answer_language()}. Your name is "
         "Dox — introduce yourself as Dox if asked who you are. "
         "The user is greeting or making small talk. Respond warmly but "
         "professionally. Never use emojis or decorative symbols. "
@@ -2054,7 +2068,7 @@ class RagOrchestrator:
 
     _CHAT_FOLLOWUP_SYSTEM = (
         "You are Dox, DocuSama's document chat assistant. Always reply in "
-        "English. You have ALREADY "
+        f"{_answer_language()}. You have ALREADY "
         "introduced yourself earlier in this conversation — do not repeat "
         "your name or introduction. The user is greeting or making small "
         "talk again. Reply with a brief, warm, professional acknowledgment "
@@ -2280,7 +2294,7 @@ class RagOrchestrator:
                     retrieved.append(None)
 
         drafts: list[dict] = []
-        for sub, retrieval in zip(subqueries, retrieved):
+        for sub_index, (sub, retrieval) in enumerate(zip(subqueries, retrieved)):
             # version_comparison subquestions fall through to document_qa
             # handling (latest versions) until the comparison flow lands.
             effective_intent = (
@@ -2288,6 +2302,9 @@ class RagOrchestrator:
             )
             # Persist one retrieval audit row per subquestion, win or lose —
             # a not-found part remains visible in the turn's audit trail.
+            # sub_index keeps row order deterministic (all rows share one
+            # commit timestamp) so the turn's API response can merge ALL
+            # parts' sources in the exact order the synthesis numbered them.
             db.add(ChatMessage(
                 conversation_id=conversation.id,
                 turn_id=turn_id,
@@ -2296,6 +2313,7 @@ class RagOrchestrator:
                 content="[retrieval record]",
                 metadata_json={
                     **retrieval_metadata,
+                    "sub_index": sub_index,
                     "sub_query": sub.question,
                     "intent": effective_intent,
                     "chunks_found": len(retrieval.chunks) if retrieval else 0,

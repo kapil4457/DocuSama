@@ -409,6 +409,11 @@ def store(
             modifiedBy=user_id,
         )
         db.add(entry)
+        # The prune's SELECT must see THIS entry too: SessionLocal runs
+        # with autoflush=False, so without an explicit flush the newest
+        # row is invisible to the eviction query and the cap overshoots by
+        # one on every store.
+        db.flush()
         _prune(db, organization_id, workspace_id, user_id, get_ai_config().semantic_cache_max_entries)
         db.commit()
         return entry

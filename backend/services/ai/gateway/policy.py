@@ -295,12 +295,36 @@ class PolicyGateway(BaseGateway):
                 raise
             else:
                 if track_usage:
+                    prompt_tokens = result.prompt_tokens
+                    completion_tokens = result.completion_tokens
+                    usage_metadata = None
+                    if prompt_tokens is None or completion_tokens is None:
+                        # Provider omitted usage: settle a clearly marked
+                        # ESTIMATE, never a silent zero-token success
+                        # (audit F19 — embeddings already did this).
+                        from services.ai.tokens import estimate_tokens
+
+                        if prompt_tokens is None:
+                            prompt_tokens = estimate_tokens(
+                                system or "", chosen_model,
+                            ) + sum(
+                                estimate_tokens(
+                                    str(m.get("content") or ""), chosen_model,
+                                )
+                                for m in messages
+                            )
+                        if completion_tokens is None:
+                            completion_tokens = estimate_tokens(
+                                result.text or "", chosen_model,
+                            )
+                        usage_metadata = {"usage_estimated": True}
                     if not self._record_usage(
                         task=task, provider=result.provider or provider,
                         model=result.model or chosen_model,
-                        prompt_tokens=result.prompt_tokens or 0,
-                        completion_tokens=result.completion_tokens or 0,
+                        prompt_tokens=prompt_tokens or 0,
+                        completion_tokens=completion_tokens or 0,
                         failed=False, reservation_id=reservation_id,
+                        metadata_json=usage_metadata,
                     ):
                         accounting_failed = True
                         if on_delta is not None:

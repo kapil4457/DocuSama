@@ -100,6 +100,27 @@ class TestTurnWorkerPool(unittest.TestCase):
         self.pool.join_workers(timeout=5)
         self.assertTrue(future.done())
 
+    def test_cancel_all_signals_every_live_turn_and_drops_cleanly(self):
+        """Shutdown broadcast: the pool signals every tracked cancellation
+        event so in-flight provider/MCP work stops instead of running to
+        its deadline during teardown; finished turns drop their event."""
+        turn_cancel = threading.Event()
+        self.pool.track_cancel(turn_cancel)
+        dropped = threading.Event()
+        self.pool.track_cancel(dropped)
+        self.pool.drop_cancel(dropped)
+
+        signalled = self.pool.cancel_all()
+
+        self.assertEqual(signalled, 1)
+        self.assertTrue(turn_cancel.is_set())
+        self.assertFalse(dropped.is_set())  # unregistered events untouched
+
+        # Idempotent: a second broadcast signals nothing new.
+        self.assertEqual(self.pool.cancel_all(), 1)
+        self.pool.drop_cancel(turn_cancel)
+        self.assertEqual(self.pool.cancel_all(), 0)
+
     def test_singleton_pool_is_bounded_and_resettable(self):
         reset_chat_turn_pool()
         pool = chat_turn_pool()

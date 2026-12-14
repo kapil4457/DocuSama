@@ -409,18 +409,29 @@ class _ScriptedQuery:
         return self
 
     def first(self):
-        return self._db.resolve(self._model, self._criteria)
+        rows = self._db.resolve(self._model, self._criteria)
+        if isinstance(rows, list):
+            return rows[0] if rows else None
+        return rows
+
+    def all(self):
+        rows = self._db.resolve(self._model, self._criteria)
+        if isinstance(rows, list):
+            return rows
+        return [] if rows is None else [rows]
 
 
 class _ScriptedChatDb:
     """Session shape for the patched-orchestrator chat flow: conversation
     lookup, turn-record lookup and turn-scoped QUERY/RETRIEVAL row lookups."""
 
-    def __init__(self, conversation, records=None, query_row=None, retrieval_row=None):
+    def __init__(self, conversation, records=None, query_row=None,
+                 retrieval_row=None, retrieval_rows=None):
         self.conversation = conversation
         self.records = list(records or [])
         self.query_row = query_row
         self.retrieval_row = retrieval_row
+        self.retrieval_rows = retrieval_rows
         self.added: list = []
         self.commits = 0
 
@@ -479,8 +490,10 @@ class _ScriptedChatDb:
             return None
         if model_name == "ChatMessage":
             if criteria.get("chat_messages.category") == "retrieval":
-                return self.retrieval_row
-            return None
+                if self.retrieval_rows is not None:
+                    return list(self.retrieval_rows)
+                return [self.retrieval_row] if self.retrieval_row is not None else []
+            return []
         return None
 
     # -- helper used by the scripted resolver -----------------------------
@@ -688,6 +701,56 @@ class TestChatServiceTurnFlow(unittest.TestCase):
             self.assertFalse(result["replayed"])
             self.assertEqual(_FailingThenWorkingOrchestrator.calls, 2)
             self.assertEqual(record.status, TURN_STATUS_COMPLETE)
+
+    def test_compound_turn_merges_all_subquery_sources(self):
+        """F20 regression: compound turns persist one RETRIEVAL row per
+        subquestion; the response must aggregate ALL parts' sources in
+        synthesis order (deduped by chunk, renumbered globally) instead of
+        returning one nondeterministically chosen row."""
+        sub1 = SimpleNamespace(
+            metadata_json={
+                "sub_index": 0, "sub_query": "notice period",
+                "sources": [
+                    {"source_no": 1, "chunk_id": "c1", "document_id": "d1"},
+                    {"source_no": 2, "chunk_id": "c2", "document_id": "d1"},
+                ],
+            },
+        )
+        sub2 = SimpleNamespace(
+            metadata_json={
+                "sub_index": 1, "sub_query": "probation length",
+                # c1 repeats across parts — first occurrence wins; c3/c4
+                # extend the union.
+                "sources": [
+                    {"source_no": 1, "chunk_id": "c1", "document_id": "d1"},
+                    {"source_no": 2, "chunk_id": "c3", "document_id": "d2"},
+                ],
+            },
+        )
+        sub3 = SimpleNamespace(
+            metadata_json={
+                "sub_index": 2, "sub_query": "unanswered part",
+                "sources": [],
+            },
+        )
+        db = _ScriptedChatDb(
+            _conversation(),
+            query_row=(uuid.UUID(int=42),),
+            retrieval_rows=[sub2, sub1, sub3],  # deliberately shuffled
+        )
+        result, _captured = self._run_turn(db)
+
+        retrieved = result["retrieved"]
+        self.assertEqual(
+            [s["chunk_id"] for s in retrieved], ["c1", "c2", "c3"]
+        )
+        # Global renumbering matches the synthesis citation numbering:
+        # part order (sub_index), not arrival order.
+        self.assertEqual([s["source_no"] for s in retrieved], [1, 2, 3])
+        # The original per-row numbering is replaced, never leaked.
+        self.assertTrue(all(
+            s["source_no"] == i + 1 for i, s in enumerate(retrieved)
+        ))
 
 
 if __name__ == "__main__":

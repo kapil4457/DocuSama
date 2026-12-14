@@ -262,6 +262,9 @@ def send_message_stream(
                 logger.exception("Chat stream task could not be submitted")
                 yield f"event: error\ndata: {json.dumps(_stream_error_payload(None))}\n\n"
                 return
+            # Shutdown visibility: the pool can broadcast cancellation to
+            # every live turn during process teardown.
+            chat_turn_pool().track_cancel(cancel_event)
             while True:
                 try:
                     item = await asyncio.to_thread(events.get, timeout=1)
@@ -281,7 +284,13 @@ def send_message_stream(
             cancel_event.set()
             if worker is not None:
                 try:
-                    worker.result(timeout=stream_shutdown_grace_seconds())
+                    # OFF the event loop: a worker that is slow to die
+                    # (provider/MCP read that ignores the cancel event for
+                    # the full grace window) must not stall every other
+                    # concurrent request and stream on this thread.
+                    await asyncio.to_thread(
+                        worker.result, timeout=stream_shutdown_grace_seconds(),
+                    )
                 except FutureTimeoutError:
                     logger.warning(
                         "Chat stream worker did not stop within the shutdown grace; "
@@ -294,6 +303,7 @@ def send_message_stream(
                     worker_db.close()
                 except Exception:  # noqa: BLE001 — close must never raise
                     logger.debug("Generator-side DB close failed", exc_info=True)
+            chat_turn_pool().drop_cancel(cancel_event)
             release_stream_slot(stream_slot)
 
     return StreamingResponse(generate(), media_type="text/event-stream", headers={

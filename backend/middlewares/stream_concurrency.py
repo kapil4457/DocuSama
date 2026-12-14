@@ -239,6 +239,10 @@ class TurnWorkerPool:
         self._guard = threading.Lock()
         self._shutdown = False
         self._futures: set[Future] = set()
+        # Live turn cancellation events: shutdown broadcasts on these so
+        # in-flight provider/MCP work stops instead of running to its
+        # deadline during process teardown.
+        self._cancel_events: set["threading.Event"] = set()
 
     @property
     def in_flight(self) -> int:
@@ -297,6 +301,26 @@ class TurnWorkerPool:
             record_active_streams(active_stream_slots())
         except Exception as exc:  # noqa: BLE001 — metrics never block cleanup
             logger.debug("Worker/stream gauge update failed: %s", exc)
+
+    def track_cancel(self, event) -> None:
+        """Register a live turn's cancellation event (the generator calls
+        this after a successful submit and MUST drop it in its finally)."""
+        with self._guard:
+            self._cancel_events.add(event)
+
+    def drop_cancel(self, event) -> None:
+        with self._guard:
+            self._cancel_events.discard(event)
+
+    def cancel_all(self) -> int:
+        """Signal every live turn's cancellation event. Returns how many
+        turns were signalled. Used on shutdown: in-flight provider/MCP work
+        watches these events and closes its responses promptly."""
+        with self._guard:
+            events = list(self._cancel_events)
+        for event in events:
+            event.set()
+        return len(events)
 
     def join_workers(self, timeout: float) -> None:
         """Wait up to `timeout` seconds for every tracked task to finish

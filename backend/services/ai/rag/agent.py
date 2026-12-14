@@ -45,7 +45,7 @@ import uuid
 from typing import Any
 
 from database.models.chat import ChatConversation, MessageCategory
-from services.ai.config import AIConfig
+from services.ai.config import AIConfig, answer_language as _answer_language
 from services.ai.contracts import INTENT_CHIT_CHAT, INTENT_DOCUMENT_QA
 from services.ai.gateways.base import BaseGateway, GatewayCancelled, GatewayError
 from services.ai.gateway.context import get_ai_request_context, raise_if_cancelled
@@ -397,7 +397,8 @@ REPLY_CONVERSATIONALLY_TOOL = {
                 "message": {
                     "type": "string",
                     "description": (
-                        "A brief conversational reply in English — one or two "
+                        f"A brief conversational reply in {_answer_language()} — "
+                        "one or two "
                         "sentences, warm and professional, in character as "
                         "Dox. "
                         "Greetings get greetings back; thanks gets a warm acknowledgment; "
@@ -616,7 +617,7 @@ _FORCE_SUBMIT_CHOICE = {
 
 _AGENT_SYSTEM = (
     "You are Dox, the document assistant for the user's workspace. "
-    "Always reply in English.\n"
+    f"Always reply in {_answer_language()}.\n"
     "\n"
     "Never answer factual questions from your own knowledge. For questions "
     "about the user's uploaded documents, use search_documents; for "
@@ -1088,12 +1089,16 @@ class AgenticRagService:
         max_iters = max(1, config.agent_max_tool_iterations)
         last_progress_signature: tuple[int, int] | None = None
         stagnant_rounds = 0
-        # Keep schema filtering grounded in the current turn. Underspecified
-        # follow-ups retain the full tool surface rather than inheriting
-        # unrelated matches from earlier user messages. A caller-supplied
-        # filter query (None = no filtering) overrides the derived one —
-        # pipeline mode passes None when the router already escalated the
-        # turn to external tools, so the loop sees the full MCP surface.
+        # Tool-surface query for MCP selection — EXPLICIT sentinel semantics:
+        #   * mcp_tool_query=""  → UNFILTERED surface. The caller (pipeline
+        #     router escalation) already decided this turn is external-tool
+        #     territory; a lexical filter derived from the raw message could
+        #     otherwise offer it ZERO MCP tools (audit §5B: the old comment
+        #     claimed None meant this, but None actually re-derived a
+        #     filter).
+        #   * mcp_tool_query=None → derive from the current turn (default
+        #     agentic behavior: the offered surface stays small and
+        #     query-relevant).
         if mcp_tool_query is not None:
             tool_query = mcp_tool_query
         else:
@@ -2628,22 +2633,24 @@ class AgenticRagService:
                                 and not record.get("duplicate_of")
                             )
                         }
-                        attempted_non_document = any(
-                            record["evidence_type"] != "document_search"
-                            for record in evidence_by_call_id.values()
-                        )
-                        if attempted_non_document and args.get("blocks"):
-                            # Weak-model accommodation, identical semantics
-                            # to the historical gate: the turn DID reach for
-                            # non-document evidence (SQL, inventory, runtime,
-                            # diff or MCP — successful or not). Attribute the
-                            # successful calls on the model's behalf instead
-                            # of trapping the model in an evidence-retry loop.
-                            # Failed attempts allow a graceful close but earn
-                            # no attribution — such a turn persists as
-                            # degraded. A search-only turn gets no such
-                            # accommodation: document claims must cite the
-                            # retrieved chunk ids.
+                        if attributable and args.get("blocks"):
+                            # Weak-model accommodation, TIGHTENED from the
+                            # historical gate: the turn reached for non-document
+                            # evidence AND at least one of those calls actually
+                            # succeeded (or honestly returned empty). Attribute
+                            # the successful calls on the model's behalf
+                            # instead of trapping the model in an evidence
+                            # retry loop.
+                            # When every attempted non-document call FAILED,
+                            # the accommodation does NOT apply: failed
+                            # evidence supports only an explicit not-found
+                            # outcome, never raw model prose (audit §5B:
+                            # "empty, failed or unrelated evidence must not
+                            # license substantive parametric text"). The flow
+                            # falls through to the honest ladder — the
+                            # rejection message (model retries with valid
+                            # citations or a typed terminal), or the canned
+                            # reply once the iteration cap forces submit.
                             rendered = [
                                 str(block.get("markdown") or "").strip()
                                 for block in args.get("blocks") or []
@@ -2659,9 +2666,9 @@ class AgenticRagService:
                                 for markdown in rendered
                             ]
                             # Auto-attribution can only ground a block when a
-                            # successful non-document call exists; a failed
-                            # attempt closes gracefully but measures as an
-                            # unsupported claim.
+                            # successful non-document call exists; validation
+                            # shortfalls degrade the turn rather than pass
+                            # silently.
                             auto_validated, metrics = validate_blocks(
                                 [
                                     {
@@ -2675,9 +2682,7 @@ class AgenticRagService:
                                 valid_evidence_ids=attributable,
                             )
                             auto_attributed = True
-                            if not attributable:
-                                degraded = True
-                            elif len(auto_validated) != len(rendered):
+                            if len(auto_validated) != len(rendered):
                                 degraded = True
                         elif force_submit:
                             # Termination guarantee: at the cap (or after

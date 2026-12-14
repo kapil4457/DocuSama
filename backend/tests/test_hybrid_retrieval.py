@@ -91,9 +91,17 @@ class TestHybridFusion(unittest.TestCase):
 
     def test_rrf_interleaves_both_rankings(self):
         # vector ranking: v1 > v2 ; keyword ranking: k1 > v1
+        # (distinct documents: this test is about interleaving, not the
+        # post-fusion per-document cap covered below)
         svc, _ = self._service(
-            vector_rows=[_row("v1"), _row("v2")],
-            keyword_rows=[_row("k1"), _row("v1")],
+            vector_rows=[
+                _row("v1"),
+                _row("v2", extra={"document_id": "d2"}),
+            ],
+            keyword_rows=[
+                _row("k1", extra={"document_id": "d3"}),
+                _row("v1"),
+            ],
         )
         result = svc.search(
             query_embedding=[0.1, 0.2], organization_id="o", workspace_id=None,
@@ -104,6 +112,56 @@ class TestHybridFusion(unittest.TestCase):
         # v1 should rank above k1 (v1 has two contributions), and all three present
         self.assertEqual(set(ids), {"v1", "v2", "k1"})
         self.assertEqual(ids[0], "v1")
+
+    def test_per_document_cap_is_reapplied_after_fusion(self):
+        # Each signal already enforces per_doc=1 internally, so the fused
+        # pool holds TWO chunks per document. The post-fusion recount must
+        # keep only the best-ranked chunk per document (audit §5D: the
+        # final RRF union must not double the per-source cap) and backfill
+        # from further-ranked documents up to top_k.
+        svc, _ = self._service(
+            vector_rows=[
+                _row("a1", extra={"document_id": "A"}),
+                _row("b1", extra={"document_id": "B"}),
+                _row("c1", extra={"document_id": "C"}),
+            ],
+            keyword_rows=[
+                _row("a2", extra={"document_id": "A"}),
+                _row("b2", extra={"document_id": "B"}),
+            ],
+        )
+        result = svc.search(
+            query_embedding=[0.1, 0.2], organization_id="o", workspace_id=None,
+            top_k=5, max_per_doc=1, max_distance=1.0,
+            keyword_query="anything",
+        )
+        ids = [c.chunk_id for c in result.chunks]
+        # a1 beats a2 (equal RRF score, chunk_id tiebreak), b1 beats b2;
+        # the excluded same-document chunks never consume top_k slots and
+        # c1 backfills the third slot.
+        self.assertEqual(ids, ["a1", "b1", "c1"])
+
+    def test_fusion_cap_never_reduces_below_single_signal_results(self):
+        # With per_doc >= chunks-per-document in every signal the recount
+        # must not drop anything the old code returned.
+        svc, _ = self._service(
+            vector_rows=[
+                _row("v1"),
+                _row("v2", extra={"document_id": "d2"}),
+            ],
+            keyword_rows=[
+                _row("k1", extra={"document_id": "d3"}),
+                _row("v1"),
+            ],
+        )
+        result = svc.search(
+            query_embedding=[0.1, 0.2], organization_id="o", workspace_id=None,
+            top_k=3, max_per_doc=2, max_distance=1.0,
+            keyword_query="anything",
+        )
+        self.assertEqual(
+            sorted(c.chunk_id for c in result.chunks), ["k1", "v1", "v2"]
+        )
 
     def test_keyword_only_match_has_no_fabricated_distance(self):
         svc, _ = self._service(vector_rows=[], keyword_rows=[_row("k1")])

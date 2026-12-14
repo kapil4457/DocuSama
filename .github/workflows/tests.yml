@@ -65,7 +65,12 @@ jobs:
           POSTGRES_DB: docusama_ci
           POSTGRES_USERNAME: postgres
           POSTGRES_PASSWORD: postgres
-        run: uv run python -m unittest tests.test_integration_workspace_isolation tests.test_ai_gateway_credits tests.test_semantic_cache tests.test_rag_postgres_integration -v
+        # The Phase 1/2 verification gates MUST run in CI or they silently
+        # rot: test_workspace_scope_matrix is the two-orgs × owner/member/
+        # nonmember/global-docs authorization matrix plus revocation-on-
+        # next-turn; test_turn_lifecycle_db is the DB-backed turn
+        # serialization/replay gate.
+        run: uv run python -m unittest tests.test_integration_workspace_isolation tests.test_workspace_scope_matrix tests.test_turn_lifecycle_db tests.test_ai_gateway_credits tests.test_credits_integrity tests.test_semantic_cache tests.test_rag_postgres_integration -v
       - name: Import check
         env:
           JWT_SECRET_KEY: ci-test-secret-not-a-real-key

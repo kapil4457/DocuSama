@@ -186,5 +186,82 @@ class TestDiffCacheVersioning(unittest.TestCase):
         self.assertFalse(_cache_entry_is_usable(cached, semantic_requested=True))
 
 
+class TestDegradedDiffNeverCached(unittest.TestCase):
+    """A degraded (exact-only, semantic-unavailable) result must never be
+    WRITTEN to the cache: the semantic pass may succeed on the next
+    invocation, and a stored degraded row would be recomputed anyway —
+    but only after paying the snapshot loads again."""
+
+    def test_semantic_unavailable_result_is_not_stored(self):
+        from unittest.mock import patch
+
+        import services.version_diff.service as svc
+        from services.version_diff.engine import SEMANTIC_UNAVAILABLE
+
+        stores = []
+
+        class _DegradedDiff:
+            semantic_status = SEMANTIC_UNAVAILABLE
+
+            def to_dict(self):
+                return {"semantic_status": SEMANTIC_UNAVAILABLE, "added": []}
+
+        doc = SimpleNamespace(id="d-1", document_name="Doc")
+
+        with patch.object(svc, "resolve_document", return_value=doc), \
+                patch.object(svc, "resolve_versions", return_value=("v-old", "v-new")), \
+                patch.object(svc, "_cached_diff", return_value=None), \
+                patch.object(svc, "_load_snapshot", return_value={"canonical": []}), \
+                patch.object(
+                    svc, "_store_diff",
+                    lambda *a, **k: stores.append((a, k)),
+                ), \
+                patch(
+                    "services.version_diff.engine.diff_canonical_documents",
+                    return_value=_DegradedDiff(),
+                ):
+            result = svc.compare_versions(
+                FakeDB(), "org-1", "doc", embed_fn=lambda texts: [[0.1]],
+            )
+
+        self.assertEqual(stores, [])  # zero cache writes
+        self.assertFalse(result["cached"])
+        self.assertEqual(result["semantic_status"], SEMANTIC_UNAVAILABLE)
+
+    def test_complete_result_is_stored_once(self):
+        from unittest.mock import patch
+
+        import services.version_diff.service as svc
+        from services.version_diff.engine import SEMANTIC_COMPLETE
+
+        stores = []
+
+        class _CompleteDiff:
+            semantic_status = SEMANTIC_COMPLETE
+
+            def to_dict(self):
+                return {"semantic_status": SEMANTIC_COMPLETE, "added": []}
+
+        doc = SimpleNamespace(id="d-1", document_name="Doc")
+
+        with patch.object(svc, "resolve_document", return_value=doc), \
+                patch.object(svc, "resolve_versions", return_value=("v-old", "v-new")), \
+                patch.object(svc, "_cached_diff", return_value=None), \
+                patch.object(svc, "_load_snapshot", return_value={"canonical": []}), \
+                patch.object(
+                    svc, "_store_diff",
+                    lambda *a, **k: stores.append((a, k)),
+                ), \
+                patch(
+                    "services.version_diff.engine.diff_canonical_documents",
+                    return_value=_CompleteDiff(),
+                ):
+            svc.compare_versions(
+                FakeDB(), "org-1", "doc", embed_fn=lambda texts: [[0.1]],
+            )
+
+        self.assertEqual(len(stores), 1)  # exactly one cache write
+
+
 if __name__ == "__main__":
     unittest.main()

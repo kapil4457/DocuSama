@@ -260,6 +260,49 @@ class TestHistorySummaryIsolation(unittest.TestCase):
         self.assertEqual(summary, "")
         self.assertEqual(db.rollbacks, 1)
 
+    def test_summary_rebuild_folds_the_cached_summary_in(self):
+        """Audit §5A: turns older than the fetch window live ONLY in the
+        cached summary — a boundary rebuild must FOLD it in, not overwrite
+        it with just the newly aged rows (long-thread memory was capped at
+        the fetch window)."""
+        db = FakeDb()
+
+        class _RecordingGateway(FakeGateway):
+            def __init__(self):
+                super().__init__()
+                self.captured = {}
+
+            def complete(self, **kwargs):
+                self.captured = kwargs
+                return GenerationResult(
+                    text="folded summary", model="fake-model",
+                )
+
+        history = HistoryService(gateway=_RecordingGateway(), config=_config())
+        conversation = SimpleNamespace(
+            history_summary="Earlier: the offer letter has a 30-day notice period.",
+            # Boundary advanced past the cached summary → rebuild.
+            history_summarized_until=None,
+        )
+        older_turns = [
+            {"role": "user", "content": "what about the probation length?",
+             "created_at": "2026-02-01T00:00:00"},
+        ]
+
+        summary = history._get_or_build_summary(
+            db, conversation, older_turns, timeout=1.0
+        )
+
+        prompt = history.gateway.captured["messages"][0]["content"]
+        self.assertIn("PREVIOUS SUMMARY", prompt)
+        # The facts only the cached summary still knows travel into the
+        # rebuild…
+        self.assertIn("30-day notice period", prompt)
+        # …together with the newly aged turns.
+        self.assertIn("probation length", prompt)
+        self.assertEqual(summary, "folded summary")
+        self.assertEqual(conversation.history_summary, "folded summary")
+
 
 # ---------------------------------------------------------------------------
 # Tool audit rows: persisted at execution time on an isolated session

@@ -92,7 +92,7 @@ def setup_logging(log_dir: str = "logs") -> None:
                 "formatter": "json_fmt",
                 "filename": f"{log_dir}/app.jsonl",
                 "maxBytes": 10_485_760,  # 10 MB per file
-                "backupCount": 10,         # Keep 5 historical files
+                "backupCount": 10,         # Keep 10 historical files
                 "encoding": "utf-8",
             },
             "error_file": {

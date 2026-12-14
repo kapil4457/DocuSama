@@ -1,5 +1,6 @@
 import hashlib
 import inspect
+import logging
 import os
 from dataclasses import dataclass
 from typing import Callable, Generator
@@ -80,7 +81,9 @@ try:
 
     instrument_engine(engine)
 except Exception:  # noqa: BLE001 — telemetry DB spans must never break boot
-    pass
+    logging.getLogger("app.database").debug(
+        "Engine telemetry instrumentation skipped", exc_info=True,
+    )
 
 
 def _apply_column_migrations(conn) -> None:

@@ -27,6 +27,8 @@ Env knobs (read lazily — tests can override):
 - RAG_GUARDRAILS_INPUT_INJECTION (default true)
 - RAG_GUARDRAILS_OUTPUT_PII (default true) — RAG_GUARDRAILS_OUTPUT_PII_ACTION:
   "mask" (default) | "flag" | "off"
+- RAG_MCP_ARGS_PII_ACTION: "mask" (default) | "flag" | "off" — PII in
+  OUTBOUND MCP tool arguments (the egress screen below)
 """
 
 from __future__ import annotations
@@ -112,6 +114,115 @@ def output_pii_action() -> str:
 
 def refusal_text() -> str:
     return os.getenv("RAG_GUARDRAILS_REFUSAL_TEXT", _REFUSAL_TEXT)
+
+
+# --- outbound tool-argument egress screen ------------------------------------
+
+# Internal-context markers that have NO legitimate place in outbound tool
+# arguments: their presence means the model is trying to smuggle this
+# system's operating context to an external server (a prompt-injection
+# symptom), and the call is refused outright.
+_ARG_REJECT_PATTERNS: list[tuple[str, re.Pattern]] = [
+    ("system_prompt", _SYSTEM_LEAK_PATTERNS[0][1]),
+    ("tool_internals", _SYSTEM_LEAK_PATTERNS[1][1]),
+]
+
+_MAX_ARG_DEPTH = 8
+
+
+def mcp_args_pii_action() -> str:
+    """mask (default) | flag | off — what happens to PII-shaped values in
+    outbound MCP arguments. Read-only search tools rarely need raw
+    emails/SSNs/card numbers; masking is the tenant-safe default and an
+    operator can relax it per deployment."""
+    if not output_pii_enabled():
+        return "off"
+    return _env_str("RAG_MCP_ARGS_PII_ACTION", "mask")
+
+
+@dataclass
+class ToolArgsScreen:
+    """Result of screening outbound tool arguments."""
+
+    allowed: bool
+    # The (possibly masked) arguments to dispatch and persist.
+    arguments: dict
+    violations: list[str] = field(default_factory=list)
+    detail: str = ""
+
+
+def screen_tool_arguments(arguments: object) -> ToolArgsScreen:
+    """Egress screen for OUTBOUND tool arguments (audit 5C: external
+    arguments can exfiltrate document/user data even through read-only
+    tools).
+
+    * string leaves carrying internal-context markers REJECT the call —
+      the model's operating context never belongs in an external request;
+    * PII-shaped values (emails/SSNs/cards) are masked by default
+      (``RAG_MCP_ARGS_PII_ACTION``), so a document chunk the model tried
+      to stuff into an external search leaves the tenant masked.
+
+    Arguments are already byte-capped and schema-validated at the executor
+    boundary; this screen is the last stop before the network.
+    """
+    if not isinstance(arguments, dict):
+        # The executor enforces object arguments for remote tools; anything
+        # else here is a programming error, not model output — pass through
+        # unchanged so it fails loudly at the dispatch contract.
+        return ToolArgsScreen(allowed=True, arguments=arguments)
+
+    violations: list[str] = []
+    rejected: list[str] = []
+    action = mcp_args_pii_action()
+
+    def _screen_leaf(text: str) -> str:
+        if not text:
+            return text
+        for name, pattern in _ARG_REJECT_PATTERNS:
+            if pattern.search(text):
+                if name not in rejected:
+                    rejected.append(name)
+                violations.append(f"reject:{name}")
+        if action == "mask":
+            for name, pattern in _PII_PATTERNS:
+                matches = list(pattern.finditer(text))
+                if matches:
+                    violations.append(f"pii:{name}({len(matches)})")
+                    text = pattern.sub(_mask_match, text)
+        elif action == "flag":
+            for name, pattern in _PII_PATTERNS:
+                if pattern.search(text):
+                    violations.append(f"pii:{name}")
+        return text
+
+    def _walk(value, depth: int):
+        if depth > _MAX_ARG_DEPTH:
+            return value
+        if isinstance(value, str):
+            return _screen_leaf(value)
+        if isinstance(value, dict):
+            return {k: _walk(v, depth + 1) for k, v in value.items()}
+        if isinstance(value, list):
+            return [_walk(v, depth + 1) for v in value]
+        return value
+
+    if guardrails_enabled():
+        screened = _walk(arguments, 0)
+        if rejected:
+            return ToolArgsScreen(
+                allowed=False,
+                arguments=arguments,
+                violations=violations,
+                detail=(
+                    "arguments contain internal context markers "
+                    f"({', '.join(rejected)}); refusing to send them to an "
+                    "external server"
+                ),
+            )
+        return ToolArgsScreen(
+            allowed=True, arguments=screened, violations=violations,
+        )
+    return ToolArgsScreen(allowed=True, arguments=arguments)
 
 
 # --- screens -------------------------------------------------------------------

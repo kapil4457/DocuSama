@@ -10,6 +10,7 @@ import logging
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -44,6 +45,9 @@ from core.exception_handler import NotFoundError, ForbiddenError, BadRequestErro
 logger = logging.getLogger("app.services.chat")
 
 _config = get_ai_config()
+
+# Sort sentinel for scripted/test rows without a createdAt timestamp.
+_EPOCH = datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _validate_scope(
@@ -121,17 +125,24 @@ def get_messages_handler(db: Session, conversation_id: uuid.UUID, user) -> list[
     conversation = _get_owned_conversation(db, conversation_id, user)
     # Tool interaction rows (TOOL_CALL/TOOL_RESULT) are persisted for support/
     # debugging but are not part of the user-facing transcript.
-    return (
+    #
+    # The transcript window is the NEWEST 200 rows: query descending, then
+    # restore chronological order in memory. A plain ascending LIMIT 200
+    # would show the OLDEST 200 rows and silently omit every recent message
+    # on long threads (audit §5A: paginate backwards from newest).
+    rows = (
         db.query(ChatMessage)
         .filter(
             ChatMessage.conversation_id == conversation.id,
             ChatMessage.category != MessageCategory.TOOL_CALL,
             ChatMessage.category != MessageCategory.TOOL_RESULT,
         )
-        .order_by(ChatMessage.createdAt.asc(), ChatMessage.id.asc())
+        .order_by(ChatMessage.createdAt.desc(), ChatMessage.id.desc())
         .limit(200)
         .all()
     )
+    rows.reverse()
+    return rows
 
 
 def send_message_handler(
@@ -330,24 +341,55 @@ def _turn_query_message_id(db: Session, conversation_id, turn_id) -> uuid.UUID |
     return row[0] if row else None
 
 
+def _retrieval_row_sort_key(row):
+    """Compound rows carry sub_index (deterministic part order — all rows of
+    one commit share createdAt, so timestamp/id ordering would be random);
+    single-part and pre-existing rows have no sub_index and sort first."""
+    metadata = row.metadata_json or {}
+    sub_index = metadata.get("sub_index")
+    created = getattr(row, "createdAt", None)
+    return (
+        sub_index if isinstance(sub_index, int) else 0,
+        created if created is not None else _EPOCH,
+        getattr(row, "id", None),
+    )
+
+
 def _turn_retrieval_sources(db: Session, conversation_id, turn_id) -> list[dict]:
-    """The turn's own retrieval record (sources shown for THIS answer)."""
+    """The turn's own retrieval record (sources shown for THIS answer).
+
+    Compound turns persist one RETRIEVAL row per subquestion under the same
+    turn_id; the response carries the union of ALL parts' sources — deduped
+    by chunk (first occurrence wins) and renumbered globally in the exact
+    order the synthesis prompt numbered them — never one nondeterministically
+    chosen row (audit F20: aggregate all subquery retrieval records)."""
     if turn_id is None:
         return []
-    row = (
+    rows = (
         db.query(ChatMessage)
         .filter(
             ChatMessage.conversation_id == conversation_id,
             ChatMessage.turn_id == turn_id,
             ChatMessage.category == MessageCategory.RETRIEVAL,
         )
-        .order_by(ChatMessage.createdAt.asc(), ChatMessage.id.asc())
-        .first()
+        .all()
     )
-    if row is None or not row.metadata_json:
-        return []
-    sources = row.metadata_json.get("sources")
-    return sources if isinstance(sources, list) else []
+    rows.sort(key=_retrieval_row_sort_key)
+    merged: list[dict] = []
+    seen: set[str] = set()
+    for row in rows:
+        sources = (row.metadata_json or {}).get("sources")
+        if not isinstance(sources, list):
+            continue
+        for source in sources:
+            if not isinstance(source, dict):
+                continue
+            chunk_id = str(source.get("chunk_id") or "")
+            if not chunk_id or chunk_id in seen:
+                continue
+            seen.add(chunk_id)
+            merged.append({**source, "source_no": len(merged) + 1})
+    return merged
 
 
 def delete_conversation_handler(db: Session, conversation_id: uuid.UUID, user) -> dict:

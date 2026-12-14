@@ -208,9 +208,29 @@ class AIConfig:
             )
         if self.agent_max_mcp_calls_per_server < 1:
             raise ValueError("RAG_AGENT_MAX_MCP_CALLS_PER_SERVER must be >= 1")
+        # The MCP transport hard-caps a tools/list at 256 items and FAILS a
+        # server that exceeds it (an incomplete catalogue must never look
+        # complete); a config asking for more than the transport can list
+        # would guarantee that failure for every large server.
+        if self.mcp_max_tools > 256:
+            raise ValueError(
+                "RAG_MCP_MAX_TOOLS must be <= 256 (transport listing cap)"
+            )
 
 
 @lru_cache
 def get_ai_config() -> AIConfig:
     """Cached AI config accessor."""
     return AIConfig()
+
+
+def answer_language() -> str:
+    """The language Dox replies in — an explicit PRODUCT setting.
+
+    The audit flagged hardcoded 'Always reply in English' as a product
+    restriction rather than a universal default; this knob makes it a
+    deployment decision. The default preserves current behavior; a tenant
+    can set e.g. RAG_ANSWER_LANGUAGE="the user's language" to drop the
+    restriction entirely."""
+    return (os.getenv("RAG_ANSWER_LANGUAGE", "English").strip()
+            or "English")

@@ -181,6 +181,16 @@ def parse_mcp_config(raw: str | dict[str, Any]) -> McpConfig:
     if not isinstance(data, dict):
         _fail("MCP config must be a JSON object")
 
+    # The size cap must bind EVERY input form: a dict body bypassing the
+    # raw-string check could otherwise persist an unbounded config (the
+    # canonical serialization is the fair measure of what gets stored).
+    try:
+        serialized_len = len(json.dumps(data, ensure_ascii=False))
+    except (TypeError, ValueError):
+        serialized_len = _MAX_JSON_CHARS + 1  # not serializable → too big
+    if serialized_len > _MAX_JSON_CHARS:
+        _fail(f"MCP config exceeds {_MAX_JSON_CHARS} characters")
+
     unknown_top = sorted(set(data.keys()) - {"mcpServers"})
     if unknown_top:
         _fail(f"Unknown top-level keys: {', '.join(unknown_top)}. Only 'mcpServers' is allowed.")
@@ -281,24 +291,47 @@ def get_mcp_settings(db: Session, user: User) -> dict[str, Any]:
 
 
 def save_mcp_config(db: Session, user: User, raw: str | dict[str, Any]) -> dict[str, Any]:
-    """Validate and persist the user's single MCP config. Enabled state is
-    preserved; an empty/null config clears the stored one (and disables)."""
-    if raw is None or (isinstance(raw, str) and not raw.strip()):
-        user.mcp_config = None
-        user.mcp_enabled = False
-        db.commit()
-        return get_mcp_settings(db, user)
+    """Validate and persist the user's single MCP config.
 
-    if isinstance(raw, dict) and not raw:
+    Activation derives from ONE effective state, set ATOMICALLY with the
+    save: a saved non-empty config activates MCP exactly when tool calling
+    is ON — the same derivation `set_tool_calling` applies. A fresh user
+    saving their first config is enabled immediately; previously the flag
+    stayed at its model default (False) and the scheduled sync then hit
+    the disabled gate and reported a vacuous success (audit 5C). An
+    empty/null config clears the stored one (and disables)."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()) or (
+        isinstance(raw, dict) and not raw
+    ):
         user.mcp_config = None
         user.mcp_enabled = False
         db.commit()
+        # Config cleared: the persistent tool-embedding rows belong to the
+        # catalogue and must not be orphaned forever (the model contract
+        # promises prune-on-clear). Best-effort — the clear itself is
+        # already committed; a prune failure logs, never breaks the save.
+        from services.mcp_tool_embeddings import prune_all_for_user
+
+        try:
+            pruned = prune_all_for_user(db, user_id=user.id)
+            if pruned:
+                logger.info(
+                    "MCP config cleared: pruned %d orphaned tool-embedding rows",
+                    pruned,
+                )
+        except Exception:
+            db.rollback()
+            logger.warning(
+                "MCP config cleared, but pruning tool-embedding rows failed",
+                exc_info=True,
+            )
         return get_mcp_settings(db, user)
 
     parsed = parse_mcp_config(raw)
     # Headers (bearer tokens, API keys) are encrypted before persistence —
     # the DB never stores credential plaintext.
     user.mcp_config = _encrypt_config_headers(parsed.sanitized())
+    user.mcp_enabled = bool(user.tool_calling_enabled)
     db.commit()
     synced = True
     if user.mcp_config and user.tool_calling_enabled:

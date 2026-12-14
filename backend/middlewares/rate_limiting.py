@@ -19,12 +19,15 @@ standard control).
 
 from __future__ import annotations
 
+import logging
 import os
 
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from core.jwt_handler import decode_token
+
+logger = logging.getLogger("app.middlewares.rate_limiting")
 
 
 def rate_limit_enabled() -> bool:
@@ -72,8 +75,9 @@ def request_key(request) -> str:
             user_id = str(payload.get("sub") or payload.get("user_id") or "")
             if user_id:
                 return f"user:{user_id}"
-        except Exception:
-            pass  # invalid/expired token → IP key; the route will 401 anyway
+        except Exception as exc:  # noqa: BLE001 — key fallback must never raise
+            # invalid/expired token → IP key; the route will 401 anyway
+            logger.debug("Rate-limit key fell back to IP: %s", exc)
     return f"ip:{get_remote_address(request)}"
 
 
@@ -91,6 +95,6 @@ def rate_limit_exceeded_handler(request, exc):
     retry_after = getattr(exc, "retry_after", None) or 60
     return JSONResponse(
         status_code=429,
-        content={"error": "RateLimitExceeded", "detail": str(exc.detail), "request_body": None},
+        content={"error": "RateLimitExceeded", "detail": str(exc.detail)},
         headers={"Retry-After": str(int(retry_after))},
     )

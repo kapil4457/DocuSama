@@ -255,6 +255,81 @@ def _mcp_entry(
     }
 
 
+class TestFailedEvidenceNeverShipsRawText(unittest.TestCase):
+    """Audit §5B Critical row: failed evidence supports only an explicit
+    not-found outcome — never raw model prose. The weak-model
+    accommodation requires at least one SUCCESSFUL (or honestly empty)
+    non-document call; a turn whose every external call failed must land on
+    the honest canned reply, not the model's ungrounded text."""
+
+    def _config(self):
+        return AIConfig(agent_max_tool_iterations=1)
+
+    def test_all_external_calls_failed_ships_no_raw_model_text(self):
+        from services.ai.rag.agent import NO_CONTEXT_ANSWER
+        from services.mcp_client import McpToolError
+
+        client = _CountingClient(fail_with=McpToolError("server exploded"))
+        bridge = _bridge(_mcp_entry(client=client))
+        gateway = FakeGateway([
+            # Iteration 1: the model reaches for external evidence; the
+            # server fails.
+            _result(tool_calls=[_tc("mcp_store_read_record", {})]),
+            # Iteration 2 (cap): the model submits ungrounded parametric
+            # text anyway. Failed evidence must NOT license it.
+            _result(tool_calls=[_tc("submit_answer", {
+                "status": "answered",
+                "blocks": [{
+                    "markdown": "The notice period is 30 days.",
+                    "document_chunk_ids": [],
+                }],
+            })]),
+        ])
+        retrieval = StubRetrieval(results=[[]])
+
+        result = _run(
+            _agent(gateway, retrieval, config=self._config()),
+            query="read the store record for the notice period",
+            bridge=bridge,
+        )
+
+        self.assertEqual(client.calls, [(  # the call really was attempted
+            "read_record", {},
+        )])
+        self.assertNotIn("30 days", result.answer)
+        self.assertEqual(result.answer.strip(), NO_CONTEXT_ANSWER.strip())
+
+    def test_successful_external_call_keeps_the_accommodation(self):
+        """The accommodation itself is intact: a turn whose external call
+        SUCCEEDED still gets its (imperfectly-cited) answer shipped with
+        auto-attribution instead of an evidence-retry loop."""
+        client = _CountingClient("record found: notice period 30 days")
+        bridge = _bridge(_mcp_entry(client=client))
+        gateway = FakeGateway([
+            _result(tool_calls=[_tc("mcp_store_read_record", {})]),
+            _result(tool_calls=[_tc("submit_answer", {
+                "status": "answered",
+                "blocks": [{
+                    "markdown": "The store record says the notice period is 30 days.",
+                    "document_chunk_ids": [],
+                }],
+            })]),
+        ])
+        retrieval = StubRetrieval(results=[[]])
+
+        result = _run(
+            _agent(gateway, retrieval, config=self._config()),
+            query="read the store record for the notice period",
+            bridge=bridge,
+        )
+
+        self.assertIn("notice period is 30 days", result.answer)
+        # Auto-attributed to the successful external call, not degraded
+        # into a canned failure.
+        self.assertNotEqual(result.status, "failed")
+        self.assertTrue(result.steps)  # audit trail intact
+
+
 # =====================================================================
 # Strict argument boundary — fuzz + zero-dispatch proof
 # =====================================================================

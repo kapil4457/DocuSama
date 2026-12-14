@@ -263,6 +263,16 @@ class TestMcpSemanticFallbackWiring(unittest.TestCase):
         bridge = self._bridge(embed_fn=lambda text: [1.0, 0.0])
         self.assertEqual(bridge.openai_tools("Can you help me with this?"), [])
 
+    def test_empty_string_sentinel_offers_the_full_surface(self):
+        """`""` is the explicit UNFILTERED sentinel (router-escalated turns):
+        every healthy tool is offered regardless of lexical overlap."""
+        bridge = self._bridge(embed_fn=None)
+        names = {t["function"]["name"] for t in bridge.openai_tools("")}
+        self.assertEqual(names, {
+            "mcp_cloudflare-docs_search_cloudflare_documentation_b7d49d33",
+            "mcp_deepwiki_ask_wiki_question_7df79c6d",
+        })
+
 
 class TestOrchestratorMcpEmbedFn(unittest.TestCase):
     def test_embed_fn_delegates_to_gateway_with_configured_dimensions(self):
@@ -411,6 +421,84 @@ class TestAgentPreEvidenceBudget(unittest.TestCase):
         self.assertGreaterEqual(
             gateway.complete_calls[0].get("max_tokens") or 0, 2048,
         )
+
+class TestPipelineEscalationWiring(unittest.TestCase):
+    """The pipeline→agentic escalation hands the turn's REAL tool
+    fingerprint and cancellation event to _answer_agentic. Previously the
+    call defaulted the fingerprint to "none", so a document-only outcome of
+    an escalated turn was cached under a key no probe ever computes — dead
+    rows that evicted live LRU entries — and the disconnect cancellation
+    never reached a bridge the escalation built itself."""
+
+    def test_escalation_passes_real_fingerprint_and_cancel_event(self):
+        import threading
+        from unittest.mock import patch
+
+        from services.ai.rag.semantic_cache import tool_config_fingerprint_for
+
+        class _RouterGateway:
+            provider_name = "fake"
+
+            def complete(self, **kwargs):
+                return GenerationResult(
+                    text="", model="m", provider="fake",
+                    prompt_tokens=10, completion_tokens=5,
+                    structured={
+                        "standalone_question": "search my GitHub issues",
+                        "intent": "document_qa",
+                        "source": "mcp",
+                        "confidence": 0.9,
+                    },
+                )
+
+        class _OwnerDb(_FakeDb):
+            def get(self, *_args):
+                return SimpleNamespace(
+                    id="user", tool_calling_enabled=True, mcp_enabled=True,
+                )
+
+        class _FakeBridge:
+            healthy = True
+            failures = []
+
+            def routing_catalog(self):
+                return [{"server": "github", "name": "list_prs", "description": "d"}]
+
+            def close(self):
+                pass
+
+        mcp_config = SimpleNamespace(server_names=["github"])
+        expected_fingerprint = tool_config_fingerprint_for(
+            mcp_config, tool_calling_enabled=True,
+        )
+        cancel = threading.Event()
+        captured = {}
+
+        def _capture_answer_agentic(*args, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(id="answer")
+
+        orchestrator = _orchestrator(_RouterGateway(), mode="pipeline")
+        with patch(
+            "services.mcp_service.get_active_mcp_config", return_value=mcp_config,
+        ), patch(
+            "services.mcp_gateway.build_mcp_bridge", return_value=_FakeBridge(),
+        ), patch.object(
+            RagOrchestrator, "_answer_agentic", _capture_answer_agentic,
+        ):
+            orchestrator.answer_query(
+                _OwnerDb(), conversation=_conversation(),
+                query="Search my GitHub issues for the login bug",
+                cancel_event=cancel,
+            )
+
+        self.assertEqual(captured["cache_tool_fingerprint"], expected_fingerprint)
+        self.assertNotEqual(captured["cache_tool_fingerprint"], "none")
+        self.assertIs(captured["cancel_event"], cancel)
+        # "" is the UNFILTERED sentinel: an escalated turn must see the full
+        # MCP surface (None would re-derive a lexical filter from the raw
+        # message and could offer zero tools).
+        self.assertEqual(captured["mcp_tool_query"], "")
 
 
 if __name__ == "__main__":

@@ -826,14 +826,28 @@ if os.getenv("RUN_DB_TESTS") == "1":
                 query="What is the notice period?", query_embedding=_vector([0.2]))
             self.assertIsNone(hit2)
 
-        def test_eviction_keeps_max_entries(self):
+        def test_eviction_keeps_only_the_newest_max_entries(self):
             self._seed_document(self.ws)
-            with patch("services.ai.rag.semantic_cache.get_ai_config", return_value=_FakeCfg()):
+
+            class _SmallCfg(_FakeCfg):
+                semantic_cache_max_entries = 4
+
+            with patch(
+                "services.ai.rag.semantic_cache.get_ai_config",
+                return_value=_SmallCfg(),
+            ):
                 for i in range(6):
                     self._store(f"question number {i}", _vector([float(i)]))
-            count = self.db.execute(
-                sqlalchemy.select(sqlalchemy.func.count())
-                .select_from(SemanticCacheModel)
+            rows = self.db.execute(
+                sqlalchemy.select(SemanticCacheModel.query_text, SemanticCacheModel.created_at)
                 .where(SemanticCacheModel.workspace_id == self.ws.id)
-            ).scalar()
-            self.assertEqual(count, 6)
+                .order_by(SemanticCacheModel.created_at.desc())
+            ).all()
+            # The cap actually evicts: only the newest 4 of 6 survive…
+            self.assertEqual(len(rows), 4)
+            kept = {row[0] for row in rows}
+            # …and they are the NEWEST four by insertion order.
+            self.assertEqual(
+                kept,
+                {f"question number {i}" for i in range(2, 6)},
+            )

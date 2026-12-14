@@ -34,6 +34,13 @@ setup_telemetry()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting DocuSama backend...")
+    # Fail fast on incoherent AI settings: the query-vs-ingestion vector
+    # dimension check (a mismatch produces silently unsearchable vectors),
+    # output-cap/budget coherence and tool quotas must gate boot, not
+    # surface as confusing per-turn failures later.
+    from services.ai.config import get_ai_config
+
+    get_ai_config().validate()
     init_db()
     logger.info("Database initialized successfully")
     # Production publisher gate: a named-but-unconfigured transport must
@@ -56,10 +63,20 @@ async def lifespan(app: FastAPI):
         logger.warning("Object storage unavailable at startup (deferred to first use): %s", exc)
     yield
     logger.info("Shutting down DocuSama backend...")
-    # Stop accepting new chat turn tasks; the pool tracks its live workers
-    # so no turn thread silently outlives the process.
-    from middlewares.stream_concurrency import chat_turn_pool
-    chat_turn_pool().shutdown(wait=False)
+    # Stop accepting new chat turn tasks and reclaim the live ones: signal
+    # every in-flight turn's cancellation event (provider/MCP layers close
+    # their responses on it), join with a bounded grace, then stop the pool
+    # — no turn thread silently outlives the process.
+    from middlewares.stream_concurrency import (
+        chat_turn_pool,
+        stream_shutdown_grace_seconds,
+    )
+    pool = chat_turn_pool()
+    cancelled = pool.cancel_all()
+    if cancelled:
+        logger.info("Shutdown: cancelled %d in-flight chat turn(s)", cancelled)
+    pool.join_workers(stream_shutdown_grace_seconds())
+    pool.shutdown(wait=False)
 
 app = FastAPI(lifespan=lifespan)
 

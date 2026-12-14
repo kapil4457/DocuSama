@@ -529,6 +529,76 @@ class TestPolicyGatewayUsage(unittest.TestCase):
         finally:
             ai_context.clear_ai_request_context()
 
+    def test_usage_less_success_settles_marked_estimate_not_zero(self):
+        """Audit F19: a provider that returns a successful response WITHOUT
+        usage must settle a clearly marked estimate — never a silent
+        zero-token, zero-cost success."""
+        from services.ai.gateway import context as ai_context
+
+        class _NoUsageGateway(_FakeGateway):
+            def complete(self, **kwargs):
+                self.calls += 1
+                self.models.append(kwargs.get("model"))
+                return GenerationResult(
+                    text="ok", model=kwargs.get("model"),
+                    prompt_tokens=None, completion_tokens=None,
+                    provider=self.provider_name,
+                )
+
+        recorded = []
+
+        class _Credits:
+            @staticmethod
+            def reserve_budget(db, **kwargs):
+                return "res-usageless"
+
+            @staticmethod
+            def record_usage(db, **kwargs):
+                recorded.append(kwargs)
+                return True
+
+            @staticmethod
+            def release_reservation(db, reservation_id):
+                pass
+
+        inner = _NoUsageGateway()
+
+        class _FakeSession:
+            def close(self):
+                pass
+
+        pg = PolicyGateway(
+            inner, build_for_provider=lambda p: inner,
+            db_session_factory=lambda: _FakeSession(),
+        )
+        import uuid as _uuid
+        ai_context.set_ai_request_context(ai_context.AiRequestContext(
+            organization_id=_uuid.uuid4(), user_id="u1"))
+        try:
+            with patch("services.ai.gateway.policy.credits", _Credits), \
+                 patch("services.ai.gateway.model_config.resolve_for_org",
+                       return_value=[ModelChoice(provider="", model="test-model", task="light")]), \
+                 patch("services.ai.credits.pricing.estimate_cost_micros", return_value=7):
+                result = pg.complete(
+                    system="You are a helpful assistant.",
+                    messages=[{"role": "user", "content": "What is the notice period?"}],
+                    max_tokens=1, temperature=0, timeout=1, model=None,
+                    task="light",
+                )
+            self.assertEqual(result.text, "ok")
+            self.assertEqual(len(recorded), 1)
+            row = recorded[0]
+            # Settled as a clearly marked ESTIMATE over the real request
+            # text, never zero.
+            self.assertGreater(row["prompt_tokens"], 0)
+            self.assertGreater(row["completion_tokens"], 0)
+            self.assertIs(row["metadata_json"]["usage_estimated"], True)
+            # And the selected catalog model reaches the ledger — the
+            # parse layer no longer degrades to "unknown".
+            self.assertEqual(row["model"], "test-model")
+        finally:
+            ai_context.clear_ai_request_context()
+
     def test_successful_response_is_not_returned_when_usage_cannot_be_saved(self):
         from services.ai.gateway.policy import AiUsageAccountingError, PolicyGateway
         from services.ai.gateway import context as ai_context

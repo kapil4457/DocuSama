@@ -97,6 +97,22 @@ _SUPPORTED_PROTOCOL_VERSIONS = ("2025-03-26", "2025-06-18")
 _SSE_MAX_BYTES = 1_000_000
 _SSE_MAX_EVENTS = 5_000
 _SSE_WATCH_INTERVAL = 0.05
+# Non-SSE JSON responses get the same hard byte cap as the SSE path: a
+# trickling or multi-hundred-megabyte JSON body must not hold the worker
+# past its deadline or balloon memory (audit: only the SSE path was
+# bounded).
+_JSON_MAX_BYTES = 1_000_000
+
+
+def _tool_result_max_chars() -> int:
+    try:
+        return max(1_000, int(os.getenv("RAG_MCP_MAX_RESULT_CHARS", "65536")))
+    except ValueError:
+        return 65_536
+
+
+# Read once at import; tests may monkeypatch the module attribute.
+_TOOL_RESULT_MAX_CHARS = _tool_result_max_chars()
 _SESSION_TERMINATE_TIMEOUT = 3.0
 
 # tools/list pagination bounds: a server may page its catalog with
@@ -185,6 +201,50 @@ def _assert_public_host(url: str) -> None:
             raise McpError(
                 f"Refusing to connect to MCP server at private/internal address ({ip})"
             )
+
+
+def _read_bounded_json(
+    response: requests.Response,
+    *,
+    deadline: float | None = None,
+    cancel_event=None,
+    max_bytes: int | None = None,
+) -> dict:
+    """Read a non-SSE JSON-RPC response body with hard byte/deadline/cancel
+    caps. ``resp.json()`` would consume the whole body at the server's
+    leisure; this streams bounded chunks so a trickling or oversized body
+    terminates at the cap or the turn deadline."""
+    cap = max_bytes if max_bytes is not None else _JSON_MAX_BYTES
+    parts: list[bytes] = []
+    total = 0
+    try:
+        for chunk in response.iter_content(chunk_size=16_384):
+            if cancel_event is not None and cancel_event.is_set():
+                raise McpError("MCP response read cancelled by the caller")
+            if deadline is not None and time.monotonic() >= deadline:
+                raise McpError("MCP response read exceeded the turn deadline")
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > cap:
+                raise McpError(
+                    f"MCP JSON response exceeded the {cap}-byte cap"
+                )
+            parts.append(chunk)
+        try:
+            return json.loads(b"".join(parts).decode("utf-8", errors="strict"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise McpError(
+                f"MCP server returned a non-JSON body: {str(exc)[:120]}"
+            ) from exc
+    except requests.RequestException as exc:
+        if cancel_event is not None and cancel_event.is_set():
+            raise McpError("MCP response read cancelled by the caller") from exc
+        if deadline is not None and time.monotonic() >= deadline:
+            raise McpError("MCP response read exceeded the turn deadline") from exc
+        raise McpError(
+            f"MCP response read failed ({type(exc).__name__})"
+        ) from exc
 
 
 def _parse_sse_stream(
@@ -397,7 +457,14 @@ class McpServerClient:
                 return resp, "id" not in payload
             status_code = resp.status_code
             try:
-                    body = resp.text[:200]
+                # Bounded error snippet: never materialize the whole error
+                # body just to show its first line.
+                snippet = b""
+                for chunk in resp.iter_content(chunk_size=256):
+                    snippet += chunk
+                    if len(snippet) >= 256:
+                        break
+                body = snippet[:200].decode("utf-8", "replace")
             finally:
                     resp.close()
             raise McpError(f"HTTP {status_code} from MCP server: {body}")
@@ -437,7 +504,14 @@ class McpServerClient:
                     ) from exc
             else:
                 try:
-                    msg = resp.json()
+                    with _close_response_on_deadline_or_cancel(
+                        resp, self.deadline, self.cancel_event
+                    ):
+                        msg = _read_bounded_json(
+                            resp,
+                            deadline=self.deadline,
+                            cancel_event=self.cancel_event,
+                        )
                 except ValueError as exc:
                     raise McpError(
                         f"MCP server returned a non-JSON body: {str(exc)[:120]}"
@@ -524,11 +598,16 @@ class McpServerClient:
                     continue
                 cleaned.append(t)
             if len(cleaned) >= _TOOLS_LIST_MAX_ITEMS:
-                logger.warning(
-                    "MCP tool catalogue capped at %d items; extra tools ignored",
-                    _TOOLS_LIST_MAX_ITEMS,
+                # An incomplete catalogue must never look complete: the
+                # sync's completeness gate (prune_allowed) trusts this
+                # listing, so hitting the item cap FAILS the server rather
+                # than silently truncating — pruning against a partial
+                # catalogue would delete valid embedding rows.
+                raise McpError(
+                    f"MCP server exposes more than {_TOOLS_LIST_MAX_ITEMS} tools; "
+                    "the listing cap was reached and the catalogue is "
+                    "incomplete — narrow the server's tool surface"
                 )
-                break
             next_cursor = result.get("nextCursor") if isinstance(result, dict) else None
             if not isinstance(next_cursor, str) or not next_cursor:
                 break
@@ -595,14 +674,29 @@ class McpServerClient:
         if payload_result.get("isError"):
             raise McpToolError("\n".join(texts)[:500] or "MCP tool reported an error")
         if texts:
-            return "\n".join(texts)
+            joined = "\n".join(texts)
+            # Hard cap BEFORE the result is materialized further (the model
+            # message re-truncates at 20k chars, but nothing may hold an
+            # unbounded result in memory or in the step record).
+            if len(joined) > _TOOL_RESULT_MAX_CHARS:
+                joined = (
+                    joined[:_TOOL_RESULT_MAX_CHARS]
+                    + f"\n…[result truncated at {_TOOL_RESULT_MAX_CHARS} chars]"
+                )
+            return joined
         structured = (
             payload_result.get("structuredContent")
             if isinstance(payload_result, dict)
             else None
         )
         if isinstance(structured, dict):
-            return json.dumps(structured, ensure_ascii=False, default=str)
+            serialized = json.dumps(structured, ensure_ascii=False, default=str)
+            if len(serialized) > _TOOL_RESULT_MAX_CHARS:
+                serialized = (
+                    serialized[:_TOOL_RESULT_MAX_CHARS]
+                    + f" …[truncated at {_TOOL_RESULT_MAX_CHARS} chars]"
+                )
+            return serialized
         return "(no content returned)"
 
     def close(self) -> None:

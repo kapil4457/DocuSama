@@ -1512,6 +1512,40 @@ class TestCompoundSynthesis(unittest.TestCase):
         self.assertIn("No source was retrieved for this part", prompt)
         self.assertIn("Report this part as not found", prompt)
 
+    def test_synthesis_source_pool_is_budget_bounded(self):
+        """Audit F12: the compound synthesis prompt must respect the same
+        sources budget as a single-query answer — a huge chunk cannot
+        balloon the combined prompt unbounded; trimmed spans are marked."""
+        import dataclasses
+
+        huge = dataclasses.replace(
+            _chunk(1), content="x" * 50_000 + " notice period is 30 days.",
+        )
+        gateway = FakeGateway([_result(structured={
+            "status": "partial",
+            "blocks": [{
+                "markdown": "The notice period is 30 days.",
+                "document_chunk_ids": ["c1"],
+                "quotes": [],
+            }],
+        })])
+        # Minimal coherent budget (explicit values — the dev .env may set
+        # larger caps): sources_budget ≈ 1600 tokens → the per-chunk
+        # allowance for one part is ≈ 640 chars.
+        config = AIConfig(max_output_tokens=2000, max_prompt_tokens=4_400)
+        config.validate()
+        synthesize_answers(
+            gateway, config,
+            original_query="notice period?",
+            sub_answers=[
+                {"sub_query": "notice period?", "answer": "", "chunks": [huge]},
+            ],
+            timeout=1.0,
+        )
+        prompt = gateway.complete_calls[0]["messages"][0]["content"]
+        self.assertIn("[trimmed]", prompt)
+        self.assertLess(len(prompt), 5_000)
+
 
 class TestAgentCallEfficiency(unittest.TestCase):
     def _conversation(self):

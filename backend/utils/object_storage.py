@@ -8,6 +8,13 @@ from botocore.exceptions import ClientError
 
 logger = logging.getLogger("app.utils.object_storage")
 
+
+def _int_env(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name, str(default))))
+    except ValueError:
+        return default
+
 ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID")
 ACCESS_KEY = os.getenv("R2_ACCESS_KEY_ID")
 SECRET_KEY = os.getenv("R2_SECRET_ACCESS_KEY")
@@ -26,7 +33,7 @@ MAX_PRESIGN_EXPIRY_SECONDS = 604800
 # Configuration is validated LAZILY (at call time), not at import: a module
 # that merely imports this one (e.g. the version-diff service in unit tests,
 # or any code path that never touches R2) must not crash when R2 env vars are
-# absent â€” CI has no credentials. Real R2 calls surface a clear error instead.
+# absent — CI has no credentials. Real R2 calls surface a clear error instead.
 _s3_client = None
 
 
@@ -41,7 +48,7 @@ def _require_r2() -> None:
     if not ENDPOINT_OVERRIDE and not ACCOUNT_ID:
         missing.append("R2_ACCOUNT_ID (or R2_ENDPOINT_URL for an S3-compatible store)")
     if missing:
-        raise RuntimeError(f"R2 is not configured â€” missing env: {', '.join(missing)}")
+        raise RuntimeError(f"R2 is not configured — missing env: {', '.join(missing)}")
 
 
 def _client():
@@ -58,7 +65,15 @@ def _client():
             aws_access_key_id=ACCESS_KEY,
             aws_secret_access_key=SECRET_KEY,
             region_name=REGION,
-            config=Config(signature_version="s3v4"),
+            # Bounded I/O: boto3's defaults (60s) can pin a turn/health
+            # thread for a full minute on a stalled peer; keep connect and
+            # read short so callers stay responsive.
+            config=Config(
+                signature_version="s3v4",
+                connect_timeout=_int_env("R2_CONNECT_TIMEOUT_SECONDS", 5),
+                read_timeout=_int_env("R2_READ_TIMEOUT_SECONDS", 15),
+                retries={"max_attempts": 1},
+            ),
         )
     return _s3_client
 

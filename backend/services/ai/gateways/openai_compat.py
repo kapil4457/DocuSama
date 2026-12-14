@@ -690,7 +690,10 @@ def _parse(body: Any, *, elapsed_ms: int, provider: str,
         )
     return GenerationResult(
         text=text,
-        model=body.get("model") or "unknown",
+        # Billing identity: the SELECTED catalog model, never "unknown".
+        # A provider that omits its echo of the model name must not push
+        # settlement to expensive fallback pricing rates (audit F19).
+        model=body.get("model") or requested_model,
         prompt_tokens=usage.get("prompt_tokens"),
         completion_tokens=usage.get("completion_tokens"),
         total_tokens=usage.get("total_tokens"),

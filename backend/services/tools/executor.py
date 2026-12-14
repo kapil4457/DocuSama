@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -61,7 +62,9 @@ def _record_tool(tool: str, status: str, started: float) -> None:
             duration_ms=round((time.perf_counter() - started) * 1000, 2),
         )
     except Exception:  # noqa: BLE001 — telemetry never breaks tool execution
-        pass
+        logging.getLogger("app.tools.executor").debug(
+            "Tool telemetry record failed", exc_info=True,
+        )
 
 
 class _tool_telemetry_span:

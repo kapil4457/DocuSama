@@ -57,6 +57,16 @@ class TestOpenAICompatibleGateway(unittest.TestCase):
         )
         response.close.assert_called_once()
 
+    def test_parse_keeps_selected_model_when_provider_omits_echo(self):
+        """Audit F19: a provider that does not echo the model name must not
+        push settlement to fallback pricing rates via model='unknown'."""
+        result = _parse(
+            {"choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}]},
+            elapsed_ms=5, provider="custom-provider",
+            requested_model="catalog/model-9",
+        )
+        self.assertEqual(result.model, "catalog/model-9")
+
     def test_completion_http_error_preserves_provider_usage(self):
         response = MagicMock()
         response.status_code = 503

@@ -53,13 +53,37 @@ class ObjectStorageError(AppError):
 _INTERNAL_ERROR_DETAIL = "We couldn't complete your request. Please try again."
 
 
+def _sanitize_validation_errors(errors) -> list[dict]:
+    """422 bodies must never echo submitted values: pydantic error dicts
+    carry the raw ``input`` (and ``ctx`` — which embeds a body snippet for
+    malformed JSON). Keep only the actionable contract: where it failed,
+    the message and the error type."""
+    sanitized: list[dict] = []
+    for error in errors or []:
+        if not isinstance(error, dict):
+            continue
+        sanitized.append({
+            "loc": error.get("loc"),
+            "msg": error.get("msg"),
+            "type": error.get("type"),
+        })
+    return sanitized
+
+
 async def global_exception_handler(request: Request, exc: Exception):
     if isinstance(exc, RequestValidationError):
+        safe_errors = _sanitize_validation_errors(exc.errors())
+        # Server-side evidence keeps the sanitized shape too: ``input``
+        # values can carry passwords/tokens and must not reach logs.
+        logger.warning(
+            "Validation failed on %s %s: %s",
+            request.method, request.url.path, safe_errors,
+        )
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={
                 "error": "ValidationError",
-                "detail": exc.errors(),
+                "detail": safe_errors,
             },
         )
 

@@ -1,6 +1,7 @@
 """Unit tests for the per-user MCP config validation."""
 
 import unittest
+from unittest.mock import patch
 
 from services.mcp_service import parse_mcp_config, get_active_mcp_config
 from core.exception_handler import BadRequestError
@@ -102,6 +103,101 @@ class TestMcpConfigValidation(unittest.TestCase):
             mcp_config = {"mcpServers": {"x": {"url": "https://bad.example.com", "transport": "websocket"}}}
             mcp_enabled = True
         self.assertIsNone(get_active_mcp_config(BrokenUser()))
+
+
+class TestSaveActivationSemantics(unittest.TestCase):
+    """Audit 5C: activation must derive from ONE effective state, set
+    atomically on save — a fresh user saving a config is enabled
+    immediately (previously the flag stayed at its model default False and
+    the scheduled sync reported a vacuous success)."""
+
+    def _user(self, *, tool_calling=True):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            id="u-fresh",
+            mcp_config=None,
+            mcp_enabled=False,
+            tool_calling_enabled=tool_calling,
+        )
+
+    def _db(self):
+        class _Db:
+            def __init__(self):
+                self.commits = 0
+
+            def commit(self):
+                self.commits += 1
+
+        return _Db()
+
+    def test_fresh_user_save_activates_immediately(self):
+        import json
+
+        from services.mcp_service import (
+            get_active_mcp_config,
+            save_mcp_config,
+        )
+
+        user = self._user()
+        with patch(
+            "services.mcp_service.schedule_tool_embedding_sync",
+            return_value=True,
+        ) as scheduled:
+            result = save_mcp_config(self._db(), user, json.dumps(GOOD))
+        # Tool calling defaults ON → the saved config is ACTIVE at once.
+        self.assertTrue(user.mcp_enabled)
+        self.assertIsNotNone(get_active_mcp_config(user))
+        self.assertTrue(result["embeddings_synced"])
+        scheduled.assert_called_once()
+
+    def test_save_with_tool_calling_off_stays_inactive_until_toggle(self):
+        import json
+
+        from services.mcp_service import get_active_mcp_config, save_mcp_config
+
+        user = self._user(tool_calling=False)
+        result = save_mcp_config(self._db(), user, json.dumps(GOOD))
+        self.assertFalse(user.mcp_enabled)
+        self.assertIsNone(get_active_mcp_config(user))
+        self.assertTrue(result["config"])  # stored, just not active
+
+        # The toggle then derives activation from the same state.
+        from services.mcp_service import set_tool_calling
+
+        set_tool_calling(self._db(), user, True)
+        self.assertTrue(user.mcp_enabled)
+        self.assertIsNotNone(get_active_mcp_config(user))
+
+    def test_clear_disables_and_prunes_embedding_rows(self):
+        import json
+
+        from services.mcp_service import save_mcp_config
+
+        user = self._user()
+        save_mcp_config(self._db(), user, json.dumps(GOOD))
+        with patch(
+            "services.mcp_tool_embeddings.prune_all_for_user",
+            return_value=3,
+        ) as prune:
+            result = save_mcp_config(self._db(), user, None)
+        self.assertIsNone(user.mcp_config)
+        self.assertFalse(user.mcp_enabled)
+        prune.assert_called_once()
+        self.assertIsNone(result["config"])
+
+    def test_dict_form_over_size_cap_rejected(self):
+        from services.mcp_service import parse_mcp_config
+        from services.mcp_service import _MAX_JSON_CHARS
+
+        huge = {
+            "mcpServers": {
+                "x": {"url": "https://x", "headers": {"Pad": "y" * _MAX_JSON_CHARS}}
+            }
+        }
+        with self.assertRaises(BadRequestError) as raised:
+            parse_mcp_config(huge)
+        self.assertIn("exceeds", str(raised.exception))
 
 
 if __name__ == "__main__":

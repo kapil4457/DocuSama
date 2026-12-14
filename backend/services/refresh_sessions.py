@@ -180,13 +180,18 @@ def rotate_refresh_session(db: Session, user, presented_token: str) -> tuple[str
 
     if row is None:
         # Tokens issued before session persistence existed carry no family
-        # claim. Bootstrap them into a tracked family during rollout; once
-        # REFRESH_SESSION_REQUIRED semantics are expected, unknown jtis of
-        # family-bearing tokens are rejected outright.
-        if payload.get("fam") is not None or _required():
-            if payload.get("fam") is not None:
-                raise UnauthorizedError("Refresh token session not recognised")
-            # Legacy token (no family): fall through to bootstrap below.
+        # claim. Legacy bootstrap (minting a tracked session for an
+        # untracked token) is a ROLLOUT-ONLY grace: with
+        # REFRESH_SESSION_REQUIRED=true (the shipped default) an unknown
+        # jti is rejected regardless of family — otherwise a leaked
+        # pre-persistence token could mint fresh sessions forever and no
+        # ROTATED row would ever exist for reuse detection to trip on.
+        if _required():
+            raise UnauthorizedError("Refresh token session not recognised")
+        if payload.get("fam") is not None:
+            # Rollout mode: family-bearing tokens are always tracked, so
+            # an unknown family is a forgery or a wiped store, not legacy.
+            raise UnauthorizedError("Refresh token session not recognised")
         token, session = create_refresh_session(
             db, user, family=family or jti, commit=True
         )
