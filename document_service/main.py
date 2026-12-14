@@ -1,8 +1,9 @@
 """Document Service - Background Task Entry Point.
 
 This service runs as a background worker with two independent stages:
-1. Security stage: claim UPLOADED/PENDING versions, validate + AV-scan them,
-   then transition to INGESTING (pass) or SECURITY_FAILED (fail/quarantine).
+1. Security stage: claim UPLOADED/SECURITY_PENDING versions, validate +
+   AV-scan them, then transition to INGESTING (pass) or SECURITY_FAILED
+   (fail/quarantine).
 2. Ingestion stage: parse -> profile -> OCR/VLM fallbacks (OCR first, VLM
    escalation only) -> chunk -> embed -> index -> AVAILABLE.
 
@@ -10,6 +11,19 @@ The stages run in separate threads (see run_worker_loop) so a security
 backlog can never starve ingestion. Both stages claim work atomically with
 leases + worker fencing (FOR UPDATE SKIP LOCKED).
 """
+
+# Running as a script (``python main.py``) puts this directory on
+# sys.path[0]; the absolute ``document_service.*`` imports below need the
+# REPO ROOT (this directory's parent) importable instead. ``python -m
+# document_service.main`` from the repo root sets __package__ and skips
+# this bootstrap.
+if __package__ in (None, ""):
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    _repo_root = str(_Path(__file__).resolve().parent.parent)
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
 
 import logging
 import os
@@ -175,26 +189,59 @@ def fetch_pending_versions(limit: int = 10, worker_id: str | None = None) -> lis
     if not worker_id:
         worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
     now = datetime.now(UTC)
+    max_retries = int(getattr(settings, "security_max_retries", 5) or 5)
 
     with engine.begin() as connection:
         # Crash recovery first: a worker that died mid-check leaves rows in
-        # security_running with a stale lease; requeue them for re-claiming.
+        # security_running with a stale lease. Two sweeps:
+        #   (a) rows that have ALSO exhausted the retry budget are
+        #       dead-lettered — a version whose claim keeps dying (a poison
+        #       file crashing the worker) must not loop forever;
+        #   (b) the rest are requeued for re-claiming, with the attempt
+        #       counted and a short cooldown so the crash loop cannot run
+        #       back-to-back at full poll speed.
         # Legacy rows (pre-fencing) may carry NO lease at all — they are
         # recoverable too, since every new claim always sets one.
         connection.execute(text("""
             UPDATE document_versions
-            SET status = 'security_pending'::document_version_status,
+            SET status = 'security_failed'::document_version_status,
+                quarantine_reason = 'Security check repeatedly interrupted '
+                    'before completing; retry budget exhausted',
+                security_worker_id = NULL,
+                security_claimed_at = NULL,
+                security_lease_expires_at = NULL,
+                security_next_retry_at = NULL,
                 "modifiedAt" = :now
             WHERE status = 'security_running'::document_version_status
               AND (security_lease_expires_at IS NULL
                    OR security_lease_expires_at <= :now)
-        """), {"now": now})
+              AND retry_count >= :max_retries
+        """), {"now": now, "max_retries": max_retries})
+
+        connection.execute(text("""
+            UPDATE document_versions
+            SET status = 'security_pending'::document_version_status,
+                retry_count = COALESCE(retry_count, 0) + 1,
+                security_next_retry_at = :cooldown_until,
+                "modifiedAt" = :now
+            WHERE status = 'security_running'::document_version_status
+              AND (security_lease_expires_at IS NULL
+                   OR security_lease_expires_at <= :now)
+        """), {
+            "now": now,
+            # Modest anti-burst cooldown for interrupted scans (the
+            # exception/RETRY requeue paths use the full exponential
+            # schedule; a crashed worker only deserves a short spacing).
+            "cooldown_until": now + timedelta(seconds=random.uniform(30, 90)),
+        })
 
         rows = connection.execute(text("""
             WITH candidates AS (
                 SELECT dv."versionId"
                 FROM document_versions AS dv
                 WHERE dv.status IN ('uploaded', 'security_pending')
+                  AND (dv.security_next_retry_at IS NULL
+                       OR dv.security_next_retry_at <= :now)
                 ORDER BY dv."createdAt" ASC, dv."versionId" ASC
                 LIMIT :batch_size
                 FOR UPDATE SKIP LOCKED
@@ -204,6 +251,7 @@ def fetch_pending_versions(limit: int = 10, worker_id: str | None = None) -> lis
                 security_claimed_at = :now,
                 security_lease_expires_at = :lease_expires,
                 security_worker_id = :worker_id,
+                security_next_retry_at = NULL,
                 "modifiedAt" = :now
             FROM candidates
             WHERE dv."versionId" = candidates."versionId"
@@ -233,15 +281,21 @@ def update_version_status(version_id: uuid.UUID, status: DocumentVersionStatus,
                           quarantine_reason: str | None = None,
                           retry_count: int | None = None,
                           worker_id: str | None = None,
-                          file_hash: str | None = None) -> bool:
+                          file_hash: str | None = None,
+                          next_retry_at: datetime | None = None) -> bool:
     """Update document version status and shift the R2 object folder to match.
 
-    Lease fencing: when `worker_id` is supplied, the transition is only
-    applied while the row is still SECURITY_RUNNING and still owned by that
-    worker — a worker whose lease expired and whose claim was taken over by
-    another worker cannot overwrite the newer owner's state. Transitions out
-    of SECURITY_RUNNING also clear the lease columns (no stale claim fields
-    on terminal states).
+    Lease fencing: a row that is claimed (security_worker_id set) can only
+    be transitioned by its owner — a worker whose lease expired and whose
+    claim was taken over by another worker cannot overwrite the newer
+    owner's state, and an unfenced call (worker_id=None) against a claimed
+    row is rejected outright rather than silently bypassing the owner
+    check. Transitions out of SECURITY_RUNNING also clear the lease
+    columns (no stale claim fields on terminal states).
+
+    ``next_retry_at`` schedules the earliest re-claim for requeued versions
+    (equal-jitter exponential backoff); it is always assigned so terminal
+    states never carry a stale schedule.
 
     Invariant: objectKey/storage_path always point to the key where the file
     actually exists. If the R2 move fails, the old key is kept (file still
@@ -269,6 +323,18 @@ def update_version_status(version_id: uuid.UUID, status: DocumentVersionStatus,
             version = query.first()
             if not version:
                 logger.warning("Version %s not found", version_id)
+                return False
+
+            row_owner = getattr(version, "security_worker_id", None)
+            if worker_id is None and row_owner is not None:
+                # The row is claimed: an unfenced transition must never be
+                # able to silently bypass the owner check (the old code
+                # skipped fencing entirely whenever worker_id was None).
+                logger.warning(
+                    "Version %s status change to %s REJECTED: row is claimed by %r "
+                    "but no worker_id was supplied",
+                    version_id, status.value, row_owner,
+                )
                 return False
 
             if worker_id is not None:
@@ -344,6 +410,9 @@ def update_version_status(version_id: uuid.UUID, status: DocumentVersionStatus,
                 version.quarantine_reason = None
             if retry_count is not None:
                 version.retry_count = retry_count
+            # Always assign the re-claim schedule: requeue paths pass a
+            # jittered delay; every other transition clears it.
+            version.security_next_retry_at = next_retry_at
             if old_status == DocumentVersionStatus.SECURITY_RUNNING:
                 # Leaving the security stage: clear the claim (owner, lease)
                 # so terminal states never carry stale fencing data.
@@ -375,10 +444,11 @@ def update_version_status(version_id: uuid.UUID, status: DocumentVersionStatus,
 
 def update_version_status_with_retry(version_id: uuid.UUID, status: DocumentVersionStatus,
                                      retry_count: int, quarantine_reason: str | None = None,
-                                     worker_id: str | None = None) -> bool:
-    """Update document version status with retry count."""
+                                     worker_id: str | None = None,
+                                     next_retry_at: datetime | None = None) -> bool:
+    """Update document version status with retry count and backoff schedule."""
     return update_version_status(version_id, status, quarantine_reason, retry_count,
-                                 worker_id=worker_id)
+                                 worker_id=worker_id, next_retry_at=next_retry_at)
 
 
 @contextmanager
@@ -639,11 +709,13 @@ def process_version(version, security_orchestrator: DocumentSecurityOrchestrator
             return success
 
         elif result_status == "retry":
-            # Transient failure (e.g. download hiccup): requeue for another pass.
-            # These are the only failures worth retrying; deterministic format/
-            # policy violations quarantine immediately instead.
+            # Transient failure (e.g. download hiccup): requeue for another pass
+            # with jittered exponential backoff — these are the only failures
+            # worth retrying; deterministic format/policy violations
+            # quarantine immediately instead.
             max_retries = int(getattr(settings, "security_max_retries", 5) or 5)
-            if (version.retry_count or 0) >= max_retries:
+            current = int(getattr(version, "retry_count", 0) or 0)
+            if current >= max_retries:
                 reason = result.get("reason") or "Repeated transient failures during security check"
                 success = update_version_status(
                     version.versionId,
@@ -656,12 +728,16 @@ def process_version(version, security_orchestrator: DocumentSecurityOrchestrator
                     logger.warning("Version %s failed transiently after max retries: %s", version.versionId, reason)
                 return success
             _inc_metric("security_retry")
+            delay = _security_retry_delay(current)
             logger.warning(
-                "Version %s transient failure (attempt %s/%s): %s",
-                version.versionId, (version.retry_count or 0) + 1, max_retries, result.get("reason"),
+                "Version %s transient failure (attempt %s/%s, retry in ~%ds): %s",
+                version.versionId, current + 1, max_retries, int(delay.total_seconds()), result.get("reason"),
             )
-            return update_version_status_with_retry(version.versionId, DocumentVersionStatus.UPLOADED,
-                                                    (version.retry_count or 0) + 1, worker_id=worker_id)
+            return update_version_status_with_retry(
+                version.versionId, DocumentVersionStatus.UPLOADED,
+                current + 1, worker_id=worker_id,
+                next_retry_at=datetime.now(UTC) + delay,
+            )
 
         else:  # FAIL (deterministic policy/format violation)
             # These failures are deterministic: the same bytes will fail the same
@@ -689,12 +765,24 @@ def _next_idle_wait(idle_cycles: int) -> float:
     return min(cap, base * random.uniform(0.75, 1.25))
 
 
+def _security_retry_delay(retry_count: int) -> timedelta:
+    """Equal-jitter exponential backoff for security requeues (mirrors the
+    ingestion schedule in state_manager.py): base 30s doubling to a 1800s
+    cap, half fixed + half uniform so workers that failed together do not
+    retry in lockstep."""
+    base = min(30.0 * (2 ** max(retry_count, 0)), 1800.0)
+    return timedelta(seconds=base / 2 + random.uniform(0, base / 2))
+
+
 def _requeue_after_exception(version, worker_id: str, exc: Exception) -> None:
-    """Bounded requeue for unexpected per-version failures.
+    """Bounded, spaced requeue for unexpected per-version failures.
 
     Increments retry_count (the old code requeued without counting, which
-    could hot-loop a poison version forever) and dead-letters to
-    SECURITY_FAILED once the retry budget is exhausted.
+    could hot-loop a poison version forever), dead-letters to
+    SECURITY_FAILED once the retry budget is exhausted, and schedules the
+    retry with jittered exponential backoff so a deterministic exception
+    cannot burn the whole budget in one back-to-back burst of
+    download + ClamAV cycles.
     """
     _inc_metric("security_exception")
     max_retries = int(getattr(settings, "security_max_retries", 5) or 5)
@@ -712,6 +800,7 @@ def _requeue_after_exception(version, worker_id: str, exc: Exception) -> None:
             DocumentVersionStatus.UPLOADED,
             current + 1,
             worker_id=worker_id,
+            next_retry_at=datetime.now(UTC) + _security_retry_delay(current),
         )
 
 
@@ -898,7 +987,8 @@ def build_ingestion_pipeline():
         )
         logger.info(
             "Ingestion pipeline ready (embedding provider: %s, dimension: %d, "
-            "OCR tier: %s first, VLM escalation: %s)",
+            "OCR tier (configured): %s — the probe log above says whether "
+            "the binary actually resolved; VLM escalation: %s)",
             embedding_label, manager.dimension,
             settings.ocr_provider or "disabled",
             vision_provider.model if vision_provider else "disabled",

@@ -73,11 +73,16 @@ def upload_object(object_key: str, body: bytes, content_type: str = "application
 
 
 def get_storage_folder(status: str) -> str:
-    """Map document version status to storage folder."""
+    """Map document version status to storage folder.
+
+    Unknown statuses raise instead of silently defaulting: a typo'd status
+    must surface as an error, not become a wrong-folder object write that
+    only surfaces later as a missing object.
+    """
     mapping = {
         "pending": "pending",               # Temporary uploads in progress
         "uploaded": "unprocessed",          # Upload complete, awaiting security scan
-        "security_pending": "unprocessed",  # Queued for security checks
+        "security_pending": "unprocessed", # Queued for security checks
         "security_running": "unprocessed",  # Security checks in progress
         "security_failed": "quarantined",   # Security failed
         "processing_failed": "quarantined", # Processing failed
@@ -86,7 +91,10 @@ def get_storage_folder(status: str) -> str:
         "quarantined": "quarantined",       # Security failed (legacy)
         "aborted": "unprocessed",
     }
-    return mapping.get(status, "unprocessed")
+    folder = mapping.get(status)
+    if folder is None:
+        raise ValueError(f"Unknown document version status: {status!r}")
+    return folder
 
 
 def _validate_key_segment(name: str, value: str) -> str:

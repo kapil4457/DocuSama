@@ -5,6 +5,20 @@ import pymupdf as fitz
 # PDF name objects may hex-escape characters (e.g. /Java#53cript == /JavaScript).
 _HEX_ESCAPE = re.compile(r"#([0-9A-Fa-f]{2})")
 
+# WHATWG URL normalization: browsers strip TAB/LF/CR anywhere in a URL and
+# leading C0 controls/space before resolving the scheme, so a literal
+# `java\tscript:` link URI must be treated as `javascript:` here too
+# (mirrors the HTML validator's scheme check).
+_URL_INTERIOR_STRIP = re.compile(r"[\t\n\r]")
+_URL_EDGE_STRIP = re.compile(r"^[\x00-\x20]+|[\x00-\x20]+$")
+
+
+def normalize_uri(uri: str) -> str:
+    return _URL_EDGE_STRIP.sub("", _URL_INTERIOR_STRIP.sub("", uri or ""))
+
+
+DANGEROUS_URI_SCHEMES = ("javascript:", "vbscript:", "data:", "file:")
+
 
 def _decode_pdf_names(text: str) -> str:
     return _HEX_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
@@ -58,9 +72,7 @@ class PDFSecurityCheck(FileSecurityCheck):
 
                 uri = link.get("uri", "")
 
-                if uri.lower().lstrip().startswith(
-                    ("javascript:", "vbscript:", "data:", "file:")
-                ):
+                if normalize_uri(uri).lower().startswith(DANGEROUS_URI_SCHEMES):
                     return False
 
         return True

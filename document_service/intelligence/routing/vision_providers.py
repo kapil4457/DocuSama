@@ -29,6 +29,10 @@ import requests
 
 logger = logging.getLogger(__name__)
 
+# Hard cap on one VLM image payload (pre-base64). A pathological
+# high-entropy page must not turn into a multi-MB request.
+MAX_IMAGE_PAYLOAD_BYTES = 4 * 1024 * 1024
+
 
 OCR_PROMPT = (
     "Transcribe ALL text visible in this document page image, verbatim, "
@@ -303,7 +307,10 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
 
         Full-resolution page PNGs are multi-MB (and +33% after base64);
         capping the long edge and re-encoding as JPEG keeps payloads sane
-        without materially affecting legibility for transcription.
+        without materially affecting legibility for transcription. A hard
+        byte cap bounds the worst case: a noisy high-entropy image can
+        still exceed the soft trigger after JPEG re-encoding, so a second,
+        smaller pass brings it under the cap before sending.
         """
         raw = image_path.read_bytes()
         mime = mimetypes.guess_type(image_path.name)[0] or "image/png"
@@ -321,6 +328,19 @@ class OpenAICompatibleVisionProvider(BaseVisionProvider):
                     image.save(buffer, format="JPEG", quality=85)
                     payload = buffer.getvalue()
                     mime = "image/jpeg"
+            if len(payload) > MAX_IMAGE_PAYLOAD_BYTES:
+                # Second pass: shrink harder (half the long edge, q70) so a
+                # single call can never blow the request-size budget.
+                with Image.open(BytesIO(raw)) as image:
+                    image = image.convert("RGB")
+                    half = max(256, self.max_image_dimension // 2)
+                    image.thumbnail((half, half))
+                    buffer = BytesIO()
+                    image.save(buffer, format="JPEG", quality=70)
+                    candidate = buffer.getvalue()
+                    if len(candidate) < len(payload):
+                        payload = candidate
+                        mime = "image/jpeg"
         except Exception:
             logger.debug("Image downscale skipped for %s; sending original", image_path)
             payload = raw

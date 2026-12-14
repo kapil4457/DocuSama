@@ -156,6 +156,16 @@ class PngSecurityCheck(FileSecurityCheck):
                         header = (width, height)
                     elif not saw_ihdr:
                         raise PngStructureError("Data before IHDR chunk")
+                    elif ctype == b"IHDR":
+                        # A second (CRC-valid) IHDR redefines the image and is
+                        # a classic structure-smuggling channel.
+                        raise PngStructureError("Duplicate IHDR chunk")
+
+                    if ctype == b"IEND" and length != 0:
+                        # The PNG spec's IEND data field is empty; a non-empty
+                        # (CRC-valid) IEND can hide payload inside the file
+                        # past every chunk-type check.
+                        raise PngStructureError("IEND chunk has a non-empty payload")
 
                     if ctype == b"IDAT":
                         saw_idat = True

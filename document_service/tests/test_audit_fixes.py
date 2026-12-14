@@ -468,6 +468,303 @@ class TestObjectKeyValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_object_key("org", "doc", "ver", "../evil")
 
+    def test_unknown_status_is_rejected_not_silently_defaulted(self):
+        from document_service.utils.object_storage import build_object_key, get_storage_folder
+
+        with self.assertRaises(ValueError):
+            get_storage_folder("availabe")  # typo'd status must be loud
+        with self.assertRaises(ValueError):
+            build_object_key("org", "doc", "ver", "availabe")
+
+
+class TestSecurityBackoff(unittest.TestCase):
+    def test_retry_delay_bounds_and_jitter(self):
+        from document_service.main import _security_retry_delay
+
+        first = _security_retry_delay(0).total_seconds()
+        self.assertGreaterEqual(first, 15.0)   # half of base 30 fixed…
+        self.assertLessEqual(first, 30.0)      # …half uniform jitter
+        capped = _security_retry_delay(20).total_seconds()
+        self.assertLessEqual(capped, 1800.0)   # exponential cap
+        self.assertGreaterEqual(capped, 900.0)
+
+
+class TestPngAdditionalStructure(unittest.TestCase):
+    def _chunk(self, ctype: bytes, payload: bytes) -> bytes:
+        body = struct.pack(">I", len(payload)) + ctype + payload
+        return body + struct.pack(">I", zlib.crc32(ctype + payload) & 0xFFFFFFFF)
+
+    def _png(self, *chunks: bytes) -> bytes:
+        return b"".join([b"\x89PNG\r\n\x1a\n", *chunks])
+
+    def _ihdr(self, width=10, height=10) -> bytes:
+        return self._chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+
+    def _check(self, data: bytes):
+        from document_service.security.config import SecurityConfig
+        from document_service.security.validators.png import PngSecurityCheck
+
+        path = _write_temp(".png", data)
+        try:
+            return PngSecurityCheck(SecurityConfig()).check(path, "image/png", len(data))
+        finally:
+            os.unlink(path)
+
+    def test_duplicate_ihdr_rejected(self):
+        report = self._check(self._png(
+            self._ihdr(), self._ihdr(),
+            self._chunk(b"IDAT", b"\x78\x9c\x63\x60\x00\x00\x00\x02\x00\x01"),
+            self._chunk(b"IEND", b""),
+        ))
+        self.assertNotEqual(str(report.result), "SecurityCheckResult.PASS", report.reason)
+        self.assertFalse(report.checks.get("png_structure", True))
+
+    def test_iend_with_payload_rejected(self):
+        report = self._check(self._png(
+            self._ihdr(),
+            self._chunk(b"IDAT", b"\x78\x9c\x63\x60\x00\x00\x00\x02\x00\x01"),
+            self._chunk(b"IEND", b"HIDDEN-PAYLOAD"),
+        ))
+        self.assertNotEqual(str(report.result), "SecurityCheckResult.PASS", report.reason)
+        self.assertFalse(report.checks.get("png_structure", True))
+
+    def test_normal_png_still_passes(self):
+        report = self._check(self._png(
+            self._ihdr(),
+            self._chunk(b"IDAT", b"\x78\x9c\x63\x60\x00\x00\x00\x02\x00\x01"),
+            self._chunk(b"IEND", b""),
+        ))
+        self.assertEqual(str(report.result), "SecurityCheckResult.PASS", report.reason)
+
+
+class TestPdfUriNormalization(unittest.TestCase):
+    def test_normalize_uri_strips_interior_controls(self):
+        from document_service.security.validators.pdf import normalize_uri
+
+        self.assertEqual(normalize_uri("java\tscript:alert(1)"), "javascript:alert(1)")
+        self.assertEqual(normalize_uri(" \x00\x01javascript:x "), "javascript:x")
+        self.assertEqual(normalize_uri("https://ok.example.com/a"), "https://ok.example.com/a")
+
+    def test_link_uri_with_tab_in_scheme_rejected(self):
+        import pymupdf as fitz
+        from document_service.security.config import SecurityConfig
+        from document_service.security.validators.pdf import PDFSecurityCheck
+
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_link({
+            "kind": fitz.LINK_URI,
+            "from": fitz.Rect(10, 10, 100, 40),
+            "uri": "java\tscript:alert(1)",
+        })
+        path = _write_temp(".pdf", doc.tobytes())
+        doc.close()
+        try:
+            report = PDFSecurityCheck(SecurityConfig()).check(path, "application/pdf", os.path.getsize(path))
+        finally:
+            os.unlink(path)
+        self.assertFalse(report.checks.get("page_actions", True), report.reason)
+
+
+class TestFileNameRedaction(unittest.TestCase):
+    def _doc(self, file_name):
+        from document_service.intelligence.canonical.document import CanonicalDocument
+
+        return CanonicalDocument(
+            document_id="d-1", version_id="v-1", file_name=file_name,
+            media_type="application/pdf", parser_name="docling",
+        )
+
+    def test_pii_in_file_name_is_redacted(self):
+        from document_service.preprocessing.pii_detector import PIIDetector
+
+        doc = self._doc("contact jane@example.com.txt")
+        PIIDetector().scan_document(doc, redact=True)
+        self.assertNotIn("jane@example.com", doc.file_name)
+
+    def test_secret_in_file_name_is_redacted(self):
+        from document_service.preprocessing.secrets_scanner import SecretsScanner
+
+        doc = self._doc("api_key=sk-proj-abc123def456ghi789jklm.txt")
+        SecretsScanner().scan_document(doc, redact=True)
+        self.assertNotIn("sk-proj-abc123def456ghi789jklm", doc.file_name)
+
+
+class TestSummaryRedactionInvariant(unittest.TestCase):
+    """ingestion_summary.json must serialise POST-redaction state only."""
+
+    def test_ingestion_summary_uses_redacted_metadata_copies(self):
+        from document_service.ingestion.pipeline import IngestionPipeline
+        from document_service.intelligence.canonical.document import CanonicalDocument
+        from document_service.preprocessing.pii_detector import PIIDetector
+        from document_service.preprocessing.quality_checker import ExtractionQualityChecker
+        from document_service.preprocessing.secrets_scanner import SecretsScanner
+
+        doc = CanonicalDocument(
+            document_id="d-1", version_id="v-1", file_name="notes.txt",
+            media_type="application/pdf", parser_name="docling",
+        )
+        doc.metadata["document_profile"] = {"file_name": "uploaded by jane@example.com"}
+        doc.metadata["classification"] = {"file_name": "jane@example.com"}
+        doc.metadata["routing"] = {"fallback_outputs": [{"text": "api_key: supersecretvalue12345"}]}
+
+        pii_report = PIIDetector().scan_document(doc, redact=True)
+        secrets_report = SecretsScanner().scan_document(doc, redact=True)
+        quality_report = ExtractionQualityChecker().check(doc)
+
+        summary = IngestionPipeline._ingestion_summary(
+            doc, None, quality_report, pii_report, secrets_report,
+            {"totals": {"chunks_created": 0}}, 0,
+        )
+        import json as _json
+
+        blob = _json.dumps(summary)
+        self.assertNotIn("jane@example.com", blob)
+        self.assertNotIn("supersecretvalue12345", blob)
+
+    def test_process_file_artifacts_contain_no_planted_pii(self):
+        from document_service.ingestion.pipeline import IngestionPipeline
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            source = tmp / "source.txt"
+            source.write_text(
+                "Reach out to jane@example.com for the quarterly report "
+                "details, pricing tables and the appendices referenced below.",
+                encoding="utf-8",
+            )
+            pipeline = IngestionPipeline(
+                parser=object(),  # .txt never touches the docling parser
+                embedding_manager=None,
+                vector_repository=None,
+                artifact_root=tmp / "derived",
+            )
+            version_id = uuid.uuid4()
+            with mock.patch("document_service.utils.object_storage.upload_object", return_value=False):
+                pipeline.process_file(
+                    source,
+                    document_id=uuid.uuid4(),
+                    version_id=version_id,
+                    organization_id=None,
+                    display_name="contact jane@example.com.txt",
+                )
+            artifact_dir = tmp / "derived" / str(version_id)
+            canonical_bytes = (artifact_dir / "canonical_document.json").read_bytes()
+            summary_bytes = (artifact_dir / "ingestion_summary.json").read_bytes()
+            self.assertNotIn(b"jane@example.com", canonical_bytes)
+            self.assertNotIn(b"jane@example.com", summary_bytes)
+
+
+class TestFallbackProvenance(unittest.TestCase):
+    def _pipeline(self):
+        from document_service.ingestion.pipeline import IngestionPipeline
+
+        fake_router = types.SimpleNamespace(
+            vision_provider=types.SimpleNamespace(model="fake-vlm"),
+            ocr_processor=lambda p: "ocr text",
+            vision_processor=None,
+        )
+        return IngestionPipeline(
+            parser=object(),
+            router=fake_router,
+            embedding_manager=None,
+            vector_repository=None,
+        )
+
+    def test_good_ocr_without_vlm_call_is_labelled_tesseract(self):
+        pipeline = self._pipeline()
+        output = types.SimpleNamespace(
+            kind="ocr_text",
+            metadata={"fallback_processor": "ocr_retry"},
+            source_asset="/tmp/pages/page_000001.png",
+        )
+        self.assertEqual(pipeline._fallback_provenance(output, set()), {"engine": "tesseract"})
+
+    def test_vlm_escalated_output_is_labelled_vlm(self):
+        pipeline = self._pipeline()
+        output = types.SimpleNamespace(
+            kind="ocr_text",
+            metadata={"fallback_processor": "ocr_retry"},
+            source_asset="/tmp/pages/page_000001.png",
+        )
+        provenance = pipeline._fallback_provenance(output, {"/tmp/pages/page_000001.png"})
+        self.assertEqual(provenance["engine"], "nebius_vlm")
+        self.assertEqual(provenance["model"], "fake-vlm")
+
+
+class TestIngestionFailureClassification(unittest.TestCase):
+    def test_deterministic_docling_parse_failure_is_permanent(self):
+        try:
+            from document_service.ingestion.pipeline import IngestionPipeline
+        except ImportError:
+            self.skipTest("docling not installed in this environment")
+        from document_service.intelligence.extraction.base import DocumentExtractionError
+
+        self.assertTrue(IngestionPipeline._is_permanent_error(
+            DocumentExtractionError("Failed to extract bad.pdf: conversion crashed")))
+        self.assertTrue(IngestionPipeline._is_permanent_error(
+            DocumentExtractionError("Docling returned no document for bad.pdf")))
+
+
+class TestTabularHeaderEdge(unittest.TestCase):
+    def test_all_empty_flagged_header_row_does_not_swallow_data(self):
+        from document_service.chunking.tabular import TabularChunker
+
+        cells = [
+            {"row": 0, "column": 0, "text": "", "column_header": True},
+            {"row": 0, "column": 1, "text": "", "column_header": True},
+            {"row": 1, "column": 0, "text": "a"},
+            {"row": 1, "column": 1, "text": "b"},
+        ]
+        chunks = TabularChunker().chunk_table({"num_rows": 2, "num_cols": 2, "cells": cells})
+        self.assertTrue(chunks, "data row vanished into the header block")
+        self.assertIn("a | b", chunks[0].text)
+        self.assertEqual(chunks[0].metadata["row_count"], 1)
+
+
+class TestCsvPassDetails(unittest.TestCase):
+    def test_passing_csv_carries_ragged_and_formula_details(self):
+        from document_service.security.config import SecurityConfig
+        from document_service.security.validators.csv import CsvSecurityCheck
+
+        text = "name,city\nJosé,São Paulo\nAna\n"
+        data = text.encode("cp1252")
+        path = _write_temp(".csv", data)
+        try:
+            report = CsvSecurityCheck(SecurityConfig()).check(path, "text/csv", len(data))
+        finally:
+            os.unlink(path)
+        self.assertEqual(str(report.result), "SecurityCheckResult.PASS", report.reason)
+        self.assertIn("ragged_rows", report.details)
+        self.assertIn("formula_risk_cells", report.details)
+
+
+class TestVlmPayloadCap(unittest.TestCase):
+    def test_noisy_oversized_image_is_brought_under_the_cap(self):
+        from document_service.intelligence.routing.vision_providers import (
+            MAX_IMAGE_PAYLOAD_BYTES,
+            OpenAICompatibleVisionProvider,
+        )
+        from PIL import Image
+
+        image = Image.effect_noise((2200, 2200), 40).convert("RGB")
+        path = _write_temp(".png", b"")
+        image.save(path, format="PNG")
+        try:
+            provider = OpenAICompatibleVisionProvider(
+                base_url="https://example.invalid", api_key="k", model="m",
+                max_image_dimension=2000,
+            )
+            data_url = provider._data_url(Path(path))
+        finally:
+            os.unlink(path)
+        decoded_len = len(data_url) * 3 // 4  # base64 inflates by ~4/3
+        self.assertLessEqual(
+            decoded_len, MAX_IMAGE_PAYLOAD_BYTES + 64 * 1024,
+            f"payload {decoded_len} bytes exceeded the hard cap",
+        )
+        self.assertTrue(data_url.startswith("data:image/jpeg;base64,"))
+
 
 class TestClassifierBestCounts(unittest.TestCase):
     def test_generic_counts_win_over_zero_pdf_counts(self):
@@ -520,6 +817,7 @@ class TestBackendSchemaSync(unittest.TestCase):
 
         cols = DocumentVersion.__table__.columns
         for name in ("security_claimed_at", "security_lease_expires_at", "security_worker_id",
+                     "security_next_retry_at",
                      "ingestion_attempt_count", "ingestion_worker_id", "ingested_at",
                      "ingestion_error", "extraction_metrics", "hash", "retry_count"):
             self.assertIn(name, cols)

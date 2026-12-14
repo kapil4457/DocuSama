@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import inspect
 import logging
-import shutil
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -96,9 +95,14 @@ def _probe_tesseract(settings: Any) -> TesseractOcr | None:
             "Install with: pip install pytesseract (and the tesseract binary)."
         )
         return None
-    cmd = getattr(settings, "tesseract_cmd", "") or shutil.which("tesseract")
+    cmd = (getattr(settings, "tesseract_cmd", "") or "").strip()
     try:
-        tesseract = TesseractOcr(cmd)
+        # Only an EXPLICIT binary path mutates pytesseract's process-global
+        # command (and then every call takes _TESSERACT_LOCK). With no
+        # explicit path, rely on pytesseract's default PATH resolution:
+        # the probe below still verifies the binary really runs, and the
+        # router's parallel workers keep working (no global lock).
+        tesseract = TesseractOcr(cmd or None)
         version = str(tesseract.probe())  # real probe, not a discarded attribute
         logger.info("Tesseract OCR tier ready (version: %s)", version)
         return tesseract

@@ -118,6 +118,12 @@ class SecretsScanner:
                 document.metadata[key], f"<document>:metadata:{key}"
             )
 
+        # Same surface as the PII detector: the display name is serialized
+        # into every artifact, so a secret pasted into a filename must not
+        # survive into canonical_document.json / ingestion_summary.json.
+        if document.file_name:
+            document.file_name = scan_value(document.file_name, "<document>:file_name")
+
         document.metadata["secret_scan"] = {
             "finding_count": len(findings),
             "counts_by_category": counts,

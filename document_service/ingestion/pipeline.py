@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import random
 import re
 import shutil
 import socket
@@ -85,6 +86,28 @@ class IngestionResult:
         }
 
 
+def _sweep_derived_artifacts(root: Path, retention_days: int) -> None:
+    """Delete ``derived/<version_id>/`` directories older than the retention
+    window. Without this the artifact root grows forever (page PNGs per
+    version, retries included). In-flight versions always have fresh
+    directory mtimes, so a running ingestion is never swept out from
+    under a worker."""
+    if retention_days <= 0:
+        return
+    cutoff = time.time() - retention_days * 86400
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            if entry.is_dir() and entry.stat().st_mtime < cutoff:
+                shutil.rmtree(entry, ignore_errors=True)
+                logger.info("Removed expired derived artifacts: %s", entry)
+        except OSError:
+            continue
+
+
 class IngestionPipeline:
     """Run extraction → profiling → routing → canonicalization → indexing."""
 
@@ -148,6 +171,9 @@ class IngestionPipeline:
             or _settings.derived_root
             or str(Path(__file__).resolve().parents[1] / "derived")
         )
+        # Retention sweep at boot: expired derived/<version>/ dirs are
+        # removed so the artifact root cannot grow without bound.
+        _sweep_derived_artifacts(self.artifact_root, int(getattr(_settings, "derived_retention_days", 0) or 0))
 
         if (self.embedding_manager is None) != (self.vector_repository is None):
             raise ValueError(
@@ -167,6 +193,7 @@ class IngestionPipeline:
         organization_id: str | uuid.UUID | None = None,
         workspace_id: str | uuid.UUID | None = None,
         display_name: str | None = None,
+        abort_event: threading.Event | None = None,
     ) -> IngestionResult:
         """Process one security-approved local file."""
         path = Path(source_path)
@@ -278,7 +305,16 @@ class IngestionPipeline:
         canonical.document_id = document_text
         canonical.version_id = version_text
         canonical.file_name = display_name or path.name
-        self._merge_fallback_content(canonical, routing)
+        # Image paths that actually recorded a successful VLM call for THIS
+        # document: tiered fallback outputs from other paths were produced by
+        # the local OCR tier (provenance fix — good OCR was previously
+        # mislabelled as VLM output).
+        vlm_ok_paths = {
+            str(record.image_path)
+            for record in vision_records
+            if getattr(record, "status", None) == "ok"
+        }
+        self._merge_fallback_content(canonical, routing, vlm_ok_paths)
         profile_data = profile.to_dict() if hasattr(profile, "to_dict") else profile
         extraction_metrics = self._build_extraction_metrics(routing, parser_name, vision_records)
         canonical.metadata.update({
@@ -343,6 +379,10 @@ class IngestionPipeline:
         embedding_delta: dict[str, int] = {}
         if self.embedding_manager and self.vector_repository:
             # (organization_id presence was checked before any paid work.)
+            # Lease-lost guard in front of the paid stages: once another
+            # worker owns the claim, this attempt's results would be fenced
+            # out at mark_completed anyway — do not pay for them.
+            self._abort_if_lease_lost(abort_event, "embedding")
             # Embedding usage: snapshot immediately around embed_chunks so the
             # delta reflects exactly THIS document's embedding calls.
             embed_before = self._embedding_usage_snapshot()
@@ -352,6 +392,7 @@ class IngestionPipeline:
                 key: embed_after.get(key, 0) - embed_before.get(key, 0)
                 for key in embed_after
             }
+            self._abort_if_lease_lost(abort_event, "vector upsert")
             indexed_count = self.vector_repository.upsert_chunks(
                 document_id=uuid.UUID(document_text),
                 version_id=uuid.UUID(version_text) if version_text else self._missing_version_id(),
@@ -402,19 +443,21 @@ class IngestionPipeline:
 
         # Persist canonical output and processing reports as a local derived artifact.
         canonical_doc = canonical.to_dict()
-        ingestion_summary = {
-            "document_profile": profile_data,
-            "pdf_profile": pdf_profile.to_dict() if pdf_profile else None,
-            "classification": classification.to_dict(),
-            "routing": routing.to_dict(),
-            "extraction_metrics": extraction_metrics,
-            "quality_report": quality_report.to_dict(),
-            "pii_report": pii_report.to_dict(),
-            "secrets_report": secrets_report.to_dict(),
-            "chunks_created": len(chunks),
-            "chunks_indexed": indexed_count,
-            "warnings": canonical.warnings,
-        }
+        # Redaction invariant: the summary must serialise the ALREADY-REDACTED
+        # copies the scanners walked (canonical.metadata holds the deep
+        # copies mutated in place). Re-serialising the live routing/
+        # classification objects here would bypass redaction entirely and
+        # leak raw fallback text into ingestion_summary.json + its R2 mirror
+        # (the DS-003 leak class, relocated).
+        ingestion_summary = self._ingestion_summary(
+            canonical,
+            pdf_profile.to_dict() if pdf_profile else None,
+            quality_report,
+            pii_report,
+            secrets_report,
+            extraction_metrics,
+            indexed_count,
+        )
         # Serialise ONCE: the same bytes go to local disk and to R2.
         canonical_bytes = json.dumps(canonical_doc, ensure_ascii=False, indent=2, default=str).encode("utf-8")
         summary_bytes = json.dumps(ingestion_summary, ensure_ascii=False, indent=2, default=str).encode("utf-8")
@@ -486,7 +529,7 @@ class IngestionPipeline:
                     if not get_object(job.storage_path, str(local_path)):
                         raise RuntimeError(f"Could not download object {job.storage_path}")
 
-                    with self._lease_heartbeat(job, worker_id):
+                    with self._lease_heartbeat(job, worker_id) as lease_lost:
                         result = self.process_file(
                             local_path,
                             document_id=job.document_id,
@@ -494,6 +537,7 @@ class IngestionPipeline:
                             organization_id=job.organization_id,
                             workspace_id=job.workspace_id,
                             display_name=getattr(job, "document_name", None),
+                            abort_event=lease_lost,
                         )
 
                 # Completion policy: a version may only become AVAILABLE when
@@ -507,9 +551,8 @@ class IngestionPipeline:
                         "Ingestion produced no searchable chunks for version %s; "
                         "marking failed (retryable)", job.version_id,
                     )
-                    self.state_manager.mark_failed(
-                        job.version_id,
-                        worker_id,
+                    self._record_ingestion_failure(
+                        job, worker_id,
                         "Ingestion produced no searchable chunks — check "
                         "extraction metrics and fallback (OCR/VLM) provider "
                         "configuration.",
@@ -525,19 +568,38 @@ class IngestionPipeline:
                     # fenced and committed — retries/lost-lease attempts
                     # never reach this line, so no double-charging.
                     self._record_completion_ledger(job, result)
-                    self._move_to_safe(job)
+                    self._shift_object_folder(job, "available")
                     completed += 1
                 else:
                     logger.error("Lost ingestion claim before completing version %s", job.version_id)
             except Exception as exc:
                 logger.exception("Ingestion failed for version %s", job.version_id)
-                self.state_manager.mark_failed(
-                    job.version_id,
-                    worker_id,
-                    str(exc),
+                self._record_ingestion_failure(
+                    job, worker_id, str(exc),
                     retryable=not self._is_permanent_error(exc),
                 )
         return completed
+
+    def _record_ingestion_failure(self, job: IngestionJob, worker_id: str,
+                                 error_message: str, *, retryable: bool) -> None:
+        """Mark the claim failed; on dead-letter, mirror the object into
+        quarantined/ (the documented folder scheme for processing_failed).
+
+        mark_failed is fenced: a worker whose claim was taken over gets
+        False back and its error message is irrelevant (the successor
+        records its own) — that case is logged, not silently dropped.
+        """
+        recorded = self.state_manager.mark_failed(
+            job.version_id, worker_id, error_message, retryable=retryable,
+        )
+        if not recorded:
+            logger.warning(
+                "Failed to record ingestion failure for version %s — the "
+                "claim was likely lost to another worker", job.version_id,
+            )
+            return
+        if (not retryable) or (job.attempt_count >= self.state_manager.max_attempts):
+            self._shift_object_folder(job, "processing_failed")
 
     @staticmethod
     def _is_permanent_error(exc: Exception) -> bool:
@@ -553,7 +615,7 @@ class IngestionPipeline:
 
             if isinstance(exc, (IntegrityError, ProgrammingError)):
                 return True
-        except Exception:
+        except ImportError:  # pragma: no cover - sqlalchemy is a hard dependency
             pass
         if any(
             marker in message
@@ -566,12 +628,18 @@ class IngestionPipeline:
         ):
             return True
         if isinstance(exc, DocumentExtractionError):
+            # Docling parse failures are deterministic for the same bytes:
+            # a file that crashes the converter once will crash it on every
+            # retry, each retry re-paying the full pipeline. Dead-letter now
+            # (the error message is recorded on the version for triage).
             return any(
                 marker in message
                 for marker in (
                     "input file is empty",
                     "input file not found",
                     "exceeds maximum processing size",
+                    "failed to extract",
+                    "docling returned no document",
                 )
             )
         if isinstance(exc, ValueError):
@@ -626,13 +694,15 @@ class IngestionPipeline:
             try:
                 processed = self.run_worker_once(worker_id, batch_size)
                 if processed == 0:
-                    stop.wait(poll_interval_seconds)
+                    # Jittered idle wait so several workers never poll in
+                    # lockstep (thundering-herd guard).
+                    stop.wait(poll_interval_seconds * random.uniform(0.75, 1.25))
             except KeyboardInterrupt:
                 logger.info("Ingestion worker %s shutting down", worker_id)
                 break
             except Exception:
                 logger.exception("Ingestion worker loop failed")
-                stop.wait(poll_interval_seconds)
+                stop.wait(poll_interval_seconds * random.uniform(0.75, 1.25))
 
     @staticmethod
     def _canonical_from_text(text_result, path: Path, document_id: str, version_id: str | None, display_name: str | None) -> CanonicalDocument:
@@ -667,29 +737,6 @@ class IngestionPipeline:
             elements=elements,
             metadata={"encoding": text_result.encoding},
         )
-
-    @staticmethod
-    def _fallback_insert_order(canonical: CanonicalDocument, page_no: int | None) -> int:
-        """Order value that places the fallback at the end of its page.
-
-        Returns an order value just before the first element of any LATER
-        page (or the document max + margin when the page is the last one).
-        Pageless fallbacks (text_parser outputs) go to the very end.
-        """
-        if page_no is None:
-            return max((e.order for e in canonical.elements), default=0) + 1
-        later_orders = [
-            e.order for e in canonical.elements
-            if e.page_numbers and min(e.page_numbers) > page_no and e.order > 0
-        ]
-        if later_orders:
-            return min(later_orders) - 0.5  # fractional: before later pages
-        # No later page content: after everything currently on/before this page
-        same_or_earlier = [
-            e.order for e in canonical.elements
-            if not e.page_numbers or min(e.page_numbers) <= page_no
-        ]
-        return (max(same_or_earlier, default=-1) + 0.5) if same_or_earlier else 0
 
     @staticmethod
     def _renumber_by_page_order(canonical: CanonicalDocument) -> None:
@@ -760,29 +807,6 @@ class IngestionPipeline:
             }
         return {}
 
-    def _provider_usage_snapshot(self) -> dict[str, int]:
-        """Snapshot cumulative provider counters (vision calls + embedding tokens).
-
-        Kept for compatibility; per-document attribution in process_file now
-        uses explicit provider references and local record lists.
-        """
-        snapshot: dict[str, int] = {}
-        vision_provider = self._vision_provider()
-        if vision_provider is not None:
-            calls_since = getattr(vision_provider, "calls_since", None)
-            records = calls_since(0) if callable(calls_since) else list(getattr(vision_provider, "calls", []) or [])
-            snapshot["vision_calls"] = len(records)
-            for record in records:
-                if record.status == "ok":
-                    snapshot["vision_prompt_tokens"] = (
-                        snapshot.get("vision_prompt_tokens", 0) + (record.prompt_tokens or 0)
-                    )
-                    snapshot["vision_completion_tokens"] = (
-                        snapshot.get("vision_completion_tokens", 0) + (record.completion_tokens or 0)
-                    )
-        snapshot.update(self._embedding_usage_snapshot())
-        return snapshot
-
     def _drain_vision_calls_from(self, vision_provider, start: int) -> list:
         """Return calls[start:] and prune them (bounded provider memory)."""
         if vision_provider is None:
@@ -801,24 +825,20 @@ class IngestionPipeline:
         del calls[: start + len(drained)]
         return drained
 
-    def _drain_vision_calls(self, usage_before: dict[str, int]) -> list:
-        """Backward-compatible drain by snapshot count (see _drain_vision_calls_from)."""
-        return self._drain_vision_calls_from(
-            self._vision_provider(), int(usage_before.get("vision_calls", 0) or 0)
-        )
-
-    def _fallback_provenance(self, output: Any | None = None) -> dict[str, Any]:
+    def _fallback_provenance(self, output: Any | None = None,
+                             vlm_ok_paths: set[str] | None = None) -> dict[str, Any]:
         """Provenance for a fallback output, by kind/source where knowable.
 
         Text-parser fallbacks are labelled ``text_parser`` (they were
         previously mislabelled as the VLM); OCR-only tiered output (no VLM
-        provider configured) is labelled ``tesseract``; everything else
-        came through the VLM escalation path.
+        provider configured) is labelled ``tesseract``. With a VLM
+        configured, the tiered wrapper returns *local OCR text* whenever
+        the OCR output was good enough to skip escalation — such outputs
+        are labelled ``tesseract`` via ``vlm_ok_paths`` (the image paths
+        that actually recorded a successful VLM call), so good local OCR
+        is no longer billed/reported as VLM output.
         """
-        kind = getattr(output, "kind", None)
         metadata = getattr(output, "metadata", None) or {}
-        if kind in ("heading", "list_item") and metadata.get("source") == "text_parser_fallback":
-            return {"engine": "text_parser"}
         if metadata.get("source") == "text_parser_fallback":
             return {"engine": "text_parser"}
         vision_provider = self._vision_provider()
@@ -827,6 +847,11 @@ class IngestionPipeline:
             if getattr(self.router, "ocr_processor", None) is not None or getattr(self.router, "vision_processor", None) is not None:
                 return {"engine": "tesseract"}
             return {"engine": "nebius_vlm"}
+        source_asset = getattr(output, "source_asset", None)
+        if source_asset and str(source_asset) not in (vlm_ok_paths or set()):
+            # A VLM exists but recorded no successful call for this image:
+            # the tiered wrapper returned the local OCR text unchanged.
+            return {"engine": "tesseract"}
         return {"engine": "nebius_vlm", "model": getattr(vision_provider, "model", None)}
 
     def _build_extraction_metrics(
@@ -834,7 +859,6 @@ class IngestionPipeline:
         routing: Any,
         parser_name: str,
         vision_records: list | None = None,
-        embedding_delta: dict[str, int] | None = None,
     ) -> dict[str, Any]:
         """Assemble per-document extraction provenance + usage metrics.
 
@@ -842,7 +866,8 @@ class IngestionPipeline:
         process_file, never shared instance state); page_no and asset_id are
         joined back by image path against routing outputs. Vectors/tokens
         only — no USD math (rates change; tokens don't). Embedding totals
-        are assigned by the caller from its per-document delta afterwards.
+        are assigned by the caller from its per-document delta afterwards
+        (process_file owns the before/after snapshot around embed_chunks).
         """
         metrics: dict[str, Any] = {
             "engines": [],
@@ -882,13 +907,10 @@ class IngestionPipeline:
                 entry["page_no"] = page_no
                 entry["asset_id"] = asset_id
 
-        delta = embedding_delta or {}
-        if delta:
-            metrics["totals"]["embedding_prompt_tokens"] = delta.get("embedding_prompt_tokens", 0)
-            metrics["totals"]["embedding_requests"] = delta.get("embedding_requests", 0)
         return metrics
 
-    def _merge_fallback_content(self, canonical: CanonicalDocument, routing: Any) -> None:
+    def _merge_fallback_content(self, canonical: CanonicalDocument, routing: Any,
+                                vlm_ok_paths: set[str] | None = None) -> None:
         """Merge OCR/VLM or plain-text fallback outputs without replacing Docling items.
 
         Fallback elements are INSERTED at their page position (not appended):
@@ -898,6 +920,10 @@ class IngestionPipeline:
         page 3 it was transcribed from). Position heuristic: before the first
         element that belongs to a LATER page — i.e. the fallback lands at the
         end of its own page's content, preserving reading order.
+
+        ``vlm_ok_paths`` are the image paths that recorded a successful VLM
+        call for THIS document; outputs from other paths were produced by
+        the local OCR tier (see _fallback_provenance).
         """
         fallback_elements: list[CanonicalElement] = []
         for index, output in enumerate(routing.fallback_outputs):
@@ -922,7 +948,7 @@ class IngestionPipeline:
                     **output.metadata,
                     "source_asset": output.source_asset,
                     "fallback_generated": True,
-                    "extraction": self._fallback_provenance(output),
+                    "extraction": self._fallback_provenance(output, vlm_ok_paths),
                 },
             ))
         canonical.elements.extend(fallback_elements)
@@ -964,8 +990,47 @@ class IngestionPipeline:
                 order=len(canonical.elements),
                 label="csv_table",
                 table_data={"num_rows": len(rows), "num_cols": len(headers), "cells": cells},
-                metadata={"source": "csv_parser_fallback", "delimiter": routing.csv_data.delimiter},
+                metadata={
+                    "source": "csv_parser_fallback",
+                    "delimiter": routing.csv_data.delimiter,
+                    # So table chunks report the engine that actually
+                    # produced the rows instead of the primary parser.
+                    "extraction": {"engine": "csv_parser"},
+                },
             ))
+
+    @staticmethod
+    def _ingestion_summary(
+        canonical: CanonicalDocument,
+        pdf_profile_dict: dict[str, Any] | None,
+        quality_report: Any,
+        pii_report: Any,
+        secrets_report: Any,
+        extraction_metrics: dict[str, Any],
+        indexed_count: int,
+    ) -> dict[str, Any]:
+        """Assemble ingestion_summary.json from POST-REDACTION state only.
+
+        ``canonical.metadata`` stores the same dict objects the scanners
+        redacted in place (document_profile / classification / routing), so
+        reading them back here guarantees the summary can never reintroduce
+        raw fallback text that the redaction pass removed. pdf_profile is
+        counts/dimensions only (no content text); the scanner reports carry
+        categories/offsets, never matched text.
+        """
+        return {
+            "document_profile": canonical.metadata.get("document_profile"),
+            "pdf_profile": pdf_profile_dict,
+            "classification": canonical.metadata.get("classification"),
+            "routing": canonical.metadata.get("routing"),
+            "extraction_metrics": extraction_metrics,
+            "quality_report": quality_report.to_dict(),
+            "pii_report": pii_report.to_dict(),
+            "secrets_report": secrets_report.to_dict(),
+            "chunks_created": extraction_metrics.get("totals", {}).get("chunks_created", 0),
+            "chunks_indexed": indexed_count,
+            "warnings": canonical.warnings,
+        }
 
     @staticmethod
     def _write_bytes(path: Path, payload: bytes) -> None:
@@ -974,11 +1039,6 @@ class IngestionPipeline:
         with temp_path.open("wb") as handle:
             handle.write(payload)
         os.replace(temp_path, path)
-
-    @staticmethod
-    def _write_json(path: Path, value: dict[str, Any]) -> None:
-        payload = json.dumps(value, ensure_ascii=False, indent=2, default=str).encode("utf-8")
-        IngestionPipeline._write_bytes(path, payload)
 
     @staticmethod
     def _upload_derived_artifacts(version_id: str, artifacts: dict[str, bytes]) -> None:
@@ -997,14 +1057,16 @@ class IngestionPipeline:
     def _missing_version_id():
         raise ValueError("version_id is required when indexing chunks")
 
-    @staticmethod
-    def _move_to_safe(job: IngestionJob) -> None:
-        """Shift the R2 object to the safe/ folder once ingestion completes
-        and sync objectKey/storage_path to the new location.
+    def _shift_object_folder(self, job: IngestionJob, status_value: str) -> None:
+        """Shift the R2 object to the folder matching ``status_value`` once
+        the version has settled there, and sync objectKey/storage_path.
 
-        Best-effort: the DB already says available, so a failed move is logged
-        loudly and left for manual reconciliation rather than failing the job
-        (keys keep pointing at the old location, where the file still is).
+        Best-effort: the DB already reflects the new status, so a failed
+        move is logged loudly and left for manual reconciliation rather
+        than failing the job (keys keep pointing at the old location,
+        where the file still is). The key sync is fenced by the key we
+        claimed: a zombie worker whose job was taken over cannot overwrite
+        the successor's keys.
         """
         from datetime import datetime
 
@@ -1019,39 +1081,77 @@ class IngestionPipeline:
                 str(job.organization_id),
                 str(job.document_id),
                 str(job.version_id),
-                "available",
+                status_value,
             )
             if target == job.object_key:
                 return
             move_object(job.object_key, target)
             with engine.begin() as connection:
-                # Fenced by the key/status we claimed: a zombie worker whose
-                # job was taken over cannot overwrite the successor's keys.
-                connection.execute(sql_text("""
+                row = connection.execute(sql_text("""
                     UPDATE document_versions
                     SET "objectKey" = :target,
                         storage_path = :target,
                         "modifiedAt" = :now
                     WHERE "versionId" = :version_id
-                      AND status = 'available'::document_version_status
+                      AND status = :status::document_version_status
                       AND "objectKey" = :old_key
                       AND storage_path = :old_key
+                    RETURNING "objectKey"
                 """), {
                     "target": target,
                     "now": datetime.now(UTC),
                     "version_id": job.version_id,
+                    "status": status_value,
                     "old_key": job.object_key,
-                })
-            logger.info("Moved version %s to safe storage: %s", job.version_id, target)
+                }).first()
+                if row is None:
+                    # The fenced sync matched nothing. Either the keys were
+                    # already synced (idempotent re-run) or the row changed
+                    # under us — disambiguate so a real divergence is loud,
+                    # not logged as success (the old code logged "Moved"
+                    # unconditionally either way).
+                    current = connection.execute(sql_text(
+                        'SELECT "objectKey" FROM document_versions WHERE "versionId" = :version_id'
+                    ), {"version_id": job.version_id}).first()
+                    if current and current[0] == target:
+                        logger.info(
+                            "Object keys for version %s already point at %s; no sync needed",
+                            job.version_id, target,
+                        )
+                    else:
+                        logger.error(
+                            "R2 folder shift applied (%s -> %s) but the DB keys for "
+                            "version %s were NOT synced (row says %s); manual "
+                            "reconciliation required",
+                            job.object_key, target, job.version_id,
+                            current[0] if current else "<missing row>",
+                        )
+                    return
+            logger.info(
+                "Moved version %s to %s storage: %s", job.version_id, status_value, target,
+            )
         except Exception:
             logger.exception(
-                "R2 folder shift FAILED after ingestion for version %s: %s. "
+                "R2 folder shift FAILED for version %s: %s. "
                 "Object left at its previous location.",
                 job.version_id, job.object_key,
             )
 
+    def _move_to_safe(self, job: IngestionJob) -> None:
+        """Back-compat wrapper: shift the completed version into safe/."""
+        self._shift_object_folder(job, "available")
+
     @contextmanager
     def _lease_heartbeat(self, job: IngestionJob, worker_id: str):
+        """Renew the ingestion lease while processing runs.
+
+        Yields a ``lease_lost`` event that process_file polls between
+        stages: when the lease is lost (another worker took over after a
+        transient DB outage or a long hang), the zombie stops before the
+        next expensive stage instead of re-paying Docling/VLM/embedding
+        costs for a version whose completion will be fenced out anyway.
+        """
+        lease_lost = threading.Event()
         stop = threading.Event()
         interval = max(5, self.state_manager.lease_seconds // 3)
         started_at = time.monotonic()
@@ -1076,20 +1176,32 @@ class IngestionPipeline:
                     continue
                 if not renewed:
                     logger.error("Ingestion lease lost for version %s", job.version_id)
+                    lease_lost.set()
                     return
 
         thread = threading.Thread(target=renew, name="docusama-lease-heartbeat", daemon=True)
         thread.start()
         try:
-            yield
+            yield lease_lost
         finally:
             stop.set()
             thread.join(timeout=2)
+
+    @staticmethod
+    def _abort_if_lease_lost(abort_event, stage: str) -> None:
+        """Cancel processing between stages when the claim was taken over."""
+        if abort_event is not None and abort_event.is_set():
+            raise RuntimeError(
+                f"Ingestion lease lost before {stage}; aborting so the "
+                "claiming worker owns the version exclusively"
+            )
 
 
 if __name__ == "__main__":
     # Single wiring path: the standalone worker uses the SAME factory as
     # main.py (OCR-first tiered processors, parallel settings, readiness).
+    import signal
+
     from document_service.config import get_settings
     from document_service.main import build_ingestion_pipeline
 
@@ -1100,7 +1212,26 @@ if __name__ == "__main__":
             "Ingestion pipeline unavailable (see logs); refusing to start "
             "a worker that cannot embed/index documents."
         )
+
+    # SIGTERM/SIGINT drain (the same contract as the main worker): set the
+    # stop event, let the loop exit at the next poll boundary instead of
+    # being killed mid-document.
+    _stop = threading.Event()
+
+    def _handle(signum, _frame):
+        logger.info("Received signal %s; draining standalone ingestion worker...", signum)
+        _stop.set()
+
+    try:
+        signal.signal(signal.SIGTERM, _handle)
+        signal.signal(signal.SIGINT, _handle)
+    except (ValueError, OSError):
+        # Not the main thread / unsupported platform — signals unavailable.
+        pass
+
     worker.run_worker_loop(
         batch_size=int(_settings.ingestion_batch_size),
         poll_interval_seconds=int(_settings.ingestion_poll_interval),
+        stop_event=_stop,
     )
+    logger.info("Standalone ingestion worker stopped")

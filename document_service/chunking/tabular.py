@@ -7,6 +7,10 @@ from document_service.intelligence.canonical.document import CanonicalDocument
 from document_service.intelligence.canonical.elements import ElementType
 
 
+def merged_has_content(merged: list[str]) -> bool:
+    return any(value for value in merged)
+
+
 class TabularChunker:
     def __init__(self, max_tokens: int = 700, max_rows: int = 25) -> None:
         self.max_tokens = max_tokens
@@ -87,7 +91,11 @@ class TabularChunker:
             merged = [""] * cols_count
             block_end = first
             for i in range(first, rows_count):
-                if i not in header_rows and merged_has_content(merged):
+                # A non-header row ends the block when the merged labels have
+                # content OR the row itself carries data — otherwise an
+                # all-empty flagged header row would swallow every data row
+                # into the header block.
+                if i not in header_rows and (merged_has_content(merged) or any(grid[i])):
                     break
                 block_end = i
                 for col in range(cols_count):
@@ -130,7 +138,3 @@ class TabularChunker:
         lines = [" | ".join(clean(v) for v in header), " | ".join("---" for _ in header)]
         lines.extend(" | ".join(clean(v) for v in row) for row in rows)
         return "\n".join(lines)
-
-
-def merged_has_content(merged: list[str]) -> bool:
-    return any(value for value in merged)

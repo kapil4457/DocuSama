@@ -131,6 +131,12 @@ class PIIDetector:
                 document.metadata[key], f"<document>:metadata:{key}"
             )
 
+        # The display name is serialized into every artifact (canonical JSON,
+        # ingestion summary, chunk metadata source_file) and users do name
+        # files after people/addresses — redact it like any other surface.
+        if document.file_name:
+            document.file_name = scan_value(document.file_name, "<document>:file_name")
+
         document.metadata["pii_detection"] = {
             "finding_count": len(findings),
             "counts_by_category": counts,

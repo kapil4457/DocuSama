@@ -56,6 +56,8 @@ def _apply_column_migrations(conn) -> None:
          'ALTER TABLE document_versions ADD COLUMN "security_lease_expires_at" TIMESTAMP WITH TIME ZONE'),
         ("document_versions", "security_worker_id",
          'ALTER TABLE document_versions ADD COLUMN security_worker_id VARCHAR(128)'),
+        ("document_versions", "security_next_retry_at",
+         'ALTER TABLE document_versions ADD COLUMN "security_next_retry_at" TIMESTAMP WITH TIME ZONE'),
         ("document_versions", "ingestion_attempt_count",
          'ALTER TABLE document_versions ADD COLUMN ingestion_attempt_count INTEGER DEFAULT 0 NOT NULL'),
         ("document_versions", "ingestion_worker_id",
@@ -168,6 +170,9 @@ def init_db() -> None:
         try:
             lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": 727272727})
             lock_conn.commit()
+        except Exception:
+            # Never let an unlock failure mask the original migration error.
+            logger.exception("Failed to release the init_db advisory lock")
         finally:
             lock_conn.close()
     logger.info("Database initialized successfully")

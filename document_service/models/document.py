@@ -119,6 +119,11 @@ class DocumentVersion(Base, AuditMixin):
     security_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     security_lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     security_worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Earliest time a requeued version may be re-claimed (equal-jitter
+    # exponential backoff; NULL = immediately claimable). Mirrors
+    # ingestion_next_retry_at so a poison version cannot burn its whole
+    # retry budget in one back-to-back burst of download+ClamAV cycles.
+    security_next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Ingestion tracking fields
     ingestion_attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

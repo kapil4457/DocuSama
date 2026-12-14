@@ -26,50 +26,42 @@ flowchart TB
     B10 --> B11
     B11 --> B12{"manager.dimension ==<br/>VECTOR_DIMENSION env?"}
     B12 -- no --> B13["ValueError → pipeline = None"]
-    B12 -- yes --> B14{"FALLBACK_PROVIDER<br/>set & known?"}
+    B12 -- yes --> B14["build_vision_provider()<br/>(FALLBACK_PROVIDER)"]
     B14 -- "empty/none" --> B15["vision provider = None<br/>(fallbacks disabled)"]
     B14 -- unknown name --> B16["WARN + vision provider = None<br/>(degrades silently — optional)"]
     B14 -- yes, but key missing --> B16
-    B14 -- yes, configured --> B17["NebiusVisionProvider<br/>(ocr_processor + vision_processor callables)"]
-    B15 --> B18["ExtractionRouter(ocr=..., vision=...)<br/>or bare router if disabled"]
+    B14 -- yes, configured --> B17["NebiusVisionProvider"]
+    B15 --> B18["build_fallback_processors:<br/>TIERED callables — Tesseract<br/>FIRST on every flagged page,<br/>VLM only as escalation<br/>(binary probed at boot;<br/>missing → warn + escalation-only)"]
     B16 --> B18
     B17 --> B18
-    B18 --> B19["IngestionPipeline built"]
+    B18 --> B19["ExtractionRouter(tiered ocr=, tiered vision=,<br/>budgets + parallel workers)<br/>or bare router if both tiers unavailable"]
+    B19 --> B19a["IngestionPipeline built"]
     B13 --> B20{"boot exception?"}
-    B19 --> B20
+    B19a --> B20
     B20 -- "any error" --> B21["pipeline = None → SECURITY-ONLY MODE<br/>(versions pass security but stay INGESTING<br/>until a worker with embeddings starts)"]
     B20 -- ok --> B22["run_worker_loop(orchestrator, pipeline)"]
   end
 
   %% ============ WORKER LOOP ============
-  subgraph LOOP["Worker loop (run_worker_loop)"]
-    L1["cycle starts"] --> L2["fetch_pending_versions<br/>status IN (uploaded, security_pending)<br/>ORDER BY createdAt LIMIT batch"]
+  subgraph LOOP["Worker loop (run_worker_loop — two threads)"]
+    L1["security thread: cycle starts"] --> L2["fetch_pending_versions<br/>status IN (uploaded, security_pending)<br/>AND next_retry_at due<br/>ORDER BY createdAt LIMIT batch"]
     L2 --> L3{"versions<br/>found?"}
-    L3 -- yes --> L4["STAGE 1: process each version<br/>per-version exception → mark uploaded<br/>(retry_count unchanged)"]
-    L4 --> L5["continue — drain security queue<br/>before touching ingestion"]
-    L3 -- no --> L6{"ingestion_pipeline<br/>!= None?"}
-    L6 -- no --> L9["sleep(WORKER_POLL_INTERVAL)"]
-    L6 -- yes --> L7["STAGE 2: run_worker_once(batch)"]
-    L7 --> L8{"ingested > 0?"}
-    L8 -- yes --> L5
-    L8 -- no --> L9
-    L9 --> L10{"KeyboardInterrupt?"}
-    L10 -- yes --> L11["exit loop"]
-    L10 -- no --> L12{"loop exception?"}
-    L12 -- yes --> L13["log + sleep(poll)"]
-    L12 -- no --> L1
-    L13 --> L1
+    L3 -- yes --> L4["STAGE 1: process each version<br/>per-version exception → requeue<br/>(retry_count+1, jittered backoff,<br/>budget → SECURITY_FAILED)"]
+    L4 --> L5["continue (no idle sleep while busy)"]
+    L3 -- no --> L9["adaptive idle wait 1s→2s→…→cap,<br/>jittered"]
+    L9 --> L1
     L5 --> L1
-    L11 --> END1(["worker stopped"])
+    L9x(["stop event set (SIGTERM/SIGINT)<br/>→ drain and exit"])
+    L1 -.-> L9x
+    ING["ingestion thread (independent):<br/>run_worker_once(batch) in its own loop"] -.-> L9
   end
 
   B22 --> L1
+  B22 --> ING
 
   %% ============ STAGE 1: SECURITY ============
   subgraph SEC["Stage 1 — Security (process_version)"]
-    S1["claim: fetch_pending_versions<br/>(security_running, lease+fencing)"] --> S2{"claim ok?<br/>(version exists, R2 move ok)"}
-    S2 -- no --> S2x(["return False — abort"])
-    S2 -- yes --> S3{"version.storage_path<br/>set?"}
+    S1["claimed by fetch_pending_versions<br/>(status=security_running,<br/>lease + worker fencing on the row)"] --> S3{"version.storage_path<br/>set?"}
     S3 -- no --> S3x["FAIL: no storage path"]
     S3 -- yes --> S4["stage temp file in SECURITY_SCAN_DIR<br/>suffix = MEDIA_TYPE_MAP[mediaType]<br/>(mediaType unmapped → FAIL)"]
     S4 --> S5{"R2 get_object<br/>succeeds?"}
@@ -122,11 +114,11 @@ flowchart TB
     S7 --> DEC
     S3x --> DEC
     S8 --> DEC
-    DEC -- "pass" --> D1["update_version_status(INGESTING)<br/>R2 → unprocessed/ folder"]
+    DEC -- "pass" --> D1["update_version_status(INGESTING)<br/>folder unchanged (unprocessed/)"]
     DEC -- "quarantine" --> D2["SECURITY_FAILED + quarantine_reason<br/>R2 → quarantined/"]
     DEC -- "retry" --> D3{"retry_count >= 5?"}
     D3 -- yes --> D3x["SECURITY_FAILED<br/>(max transient retries)"]
-    D3 -- no --> D4["UPLOADED, retry_count += 1<br/>R2 → uploaded/"]
+    D3 -- no --> D4["UPLOADED, retry_count += 1,<br/>security_next_retry_at = now +<br/>jittered 30·2^n (cap 1800s)<br/>(folder unchanged)"]
     DEC -- "fail" --> D5["SECURITY_FAILED + reason<br/>(deterministic: same bytes fail same check;<br/>retrying cannot help)"]
   end
 
@@ -247,7 +239,7 @@ flowchart TB
 
   %% ============ CANONICAL + PREPROCESSING ============
   subgraph CAN["Canonical merge + preprocessing"]
-    MERGE["_merge_fallback_content:<br/>fallback→elements (HEADING/LIST_ITEM/PICTURE/TEXT by kind)<br/>extraction={engine: nebius_vlm, model: &lt;vlm&gt;}<br/>CSV: no table in doc AND csv_data → csv-fallback-table"]
+    MERGE["_merge_fallback_content:<br/>fallback→elements (HEADING/LIST_ITEM/PICTURE/TEXT by kind)<br/>extraction by actual source: text_parser /<br/>tesseract (no VLM call recorded) / nebius_vlm<br/>CSV: no table in doc AND csv_data → csv-fallback-table<br/>(engine: csv_parser)"]
     MERGE --> M1["_build_extraction_metrics<br/>(see METRICS subgraph)"]
     M1 --> M2["canonical.metadata += profile, classification,<br/>routing, extraction_metrics, parser_name, ids"]
     M2 --> M3["TextNormalizer.normalize_document"]
@@ -303,18 +295,18 @@ flowchart TB
 
   %% ============ ARTIFACTS + COMPLETION ============
   subgraph ART2["Artifacts + completion"]
-    ART["write derived/&lt;v&gt;/canonical_document.json<br/>+ ingestion_summary.json (atomic tmp→replace)"] --> A1["mark_completed(version, worker,<br/>extraction_metrics)"]
+    ART["write derived/&lt;v&gt;/canonical_document.json<br/>+ ingestion_summary.json (atomic tmp→replace;<br/>summary built from the REDACTED metadata copies)"] --> A1["mark_completed(version, worker,<br/>extraction_metrics)"]
     A1 --> A2{"still owns lease?<br/>(worker_id matches)"}
     A2 -- no --> A2x["log 'lost claim'<br/>(another worker won)"]
-    A2 -- yes --> A3["_move_to_safe:<br/>R2 → available/ + sync keys"]
+    A2 -- yes --> A3["_shift_object_folder(available):<br/>R2 → safe/ + fenced key sync<br/>(0-row sync → divergence logged loudly)"]
     A3 --> A4{"R2 move ok?"}
     A4 -- no --> A4x["log loudly; DB already available;<br/>object left — manual reconcile"]
     A4 -- yes --> A5["completed += 1"]
     A1 --> A6{"exception anywhere<br/>in ingestion?"}
-    A6 -- yes --> A7["mark_failed(retryable=True)"]
-    A7 --> A8{"attempts < 5?"}
-    A8 -- yes --> A9["processing_failed +<br/>next_retry_at = now + 30*2^(n-1) capped 1800s"]
-    A8 -- no --> A10["dead-letter:<br/>ingestion_dead_lettered_at set"]
+    A6 -- yes --> A7["mark_failed(retryable=<br/>not _is_permanent_error)"]
+    A7 --> A8{"retryable AND attempts < 5?"}
+    A8 -- yes --> A9["processing_failed +<br/>next_retry_at = now + 30*2^(n-1)<br/>+ equal jitter, capped 1800s"]
+    A8 -- no --> A10["dead-letter:<br/>ingestion_dead_lettered_at set,<br/>R2 → quarantined/"]
   end
 
   A5 --> A5c["credit ledger row (only after mark_completed):<br/>task=ingestion → ai_credit_usage<br/>(raw SQL; attributed to the uploader;<br/>prices from shared ai_model_catalog)"]
@@ -386,28 +378,41 @@ The prose sections below expand on each region of the diagram.
 ## Worker loop (`main.py: run_worker_loop`)
 
 ```
-every cycle:
-  fetch_pending_versions(status IN [UPLOADED, SECURITY_PENDING])   ← Stage 1
-  if any found: process each (exceptions → mark UPLOADED, retry_count unchanged) → continue
-  else if ingestion_pipeline: run_worker_once(batch)                ← Stage 2
-       if ingested > 0: continue (don't sleep)
-  else: sleep(WORKER_POLL_INTERVAL)
-  loop-level exception → log + sleep(poll interval); KeyboardInterrupt → exit
+security thread:                     ingestion thread (independent):
+  every cycle:                         every cycle:
+    fetch_pending_versions               run_worker_once(batch_size)
+      (uploaded/security_pending,          claim → download → process → complete
+       next_retry_at due)               both loops: adaptive idle wait
+    versions found → process each          1s→2s→…→WORKER_POLL_INTERVAL cap,
+      exception → _requeue_after_exception with jitter; SIGTERM/SIGINT sets
+      (retry_count+1, jittered backoff,    a stop event both loops poll.
+      budget exhausted → SECURITY_FAILED)
 ```
 
-Stage 1 always drains fully before Stage 2 runs. `SECURITY_PENDING` only
-appears as crash-recovery leftover (claimed but worker died) — re-picking is
-safe because checks are idempotent.
+The stages are separate threads over independent claim tables, so a security
+backlog can never starve ingestion. `SECURITY_PENDING` appears as the
+crash-recovery requeue state (claimed but worker died, or lease expired);
+re-picking is safe because checks are idempotent. A stale claim that has
+also exhausted `SECURITY_MAX_RETRIES` dead-letters to `security_failed`
+instead of looping forever.
 
 ## Stage 1 — Security (`main.py: process_version`)
 
 ```
-update_version_status(SECURITY_RUNNING)   ← claim; failure → abort (return False)
-  └─ if status changed AND objectKey set AND document row exists:
-       candidate_key = org/doc/version/<new status value>/
-       if candidate_key != old_key: R2 move_object
-         move FAILS → keep old key, commit status anyway, log loudly
-       document row MISSING → status updated without move (warn)
+claim (fetch_pending_versions): atomic UPDATE
+  status → security_running, security_worker_id, lease=+900s
+  crash recovery: stale security_running rows are requeued to
+    security_pending (retry_count+1, ~30-90s cooldown) or, when the
+    retry budget is exhausted, dead-lettered to security_failed
+
+update_version_status (fenced transitions):
+   └─ if status changed AND objectKey set AND document row exists:
+        candidate_key = <folder group>/<org>/<doc>/<version>/
+          (folder group from get_storage_folder — unprocessed/quarantined/safe)
+        if candidate_key != old_key: R2 move_object (copy→verify→delete)
+          move FAILS → keep old key, commit status anyway, log loudly
+        document row MISSING → status updated without move (warn)
+      worker_id fencing: claimed rows reject unfenced/foreign transitions
 
 run_security_checks_on_version(version, orchestrator):
   storage_path missing?                          → FAIL "no storage path"
@@ -435,11 +440,13 @@ run_security_checks_on_version(version, orchestrator):
   (temp file always unlinked; exception during check → FAIL "check error")
 
 decision by result["status"]:
-  PASS      → INGESTING  (R2 folder unprocessed/)
+  PASS      → INGESTING  (folder unchanged: ingesting → unprocessed/)
   QUARANTINE→ SECURITY_FAILED + quarantine_reason  (R2 → quarantined/)
   RETRY:
     retry_count >= 5 → SECURITY_FAILED (max transient retries)
-    else             → UPLOADED, retry_count += 1  (R2 → uploaded/)
+    else             → UPLOADED, retry_count += 1,
+                       security_next_retry_at = now + jittered 30·2^n (cap 1800s)
+                       (folder unchanged: uploaded → unprocessed/)
   FAIL      → SECURITY_FAILED + reason  (deterministic — same bytes fail same
               check every time; retrying cannot help)
 ```
@@ -461,8 +468,10 @@ claim_batch(worker_id, batch):
 ```
 
 During processing a heartbeat thread renews the lease every
-`lease_seconds // 3` (min 5s); a lost lease stops the heartbeat (processing
-continues but completion will fail the ownership check).
+`lease_seconds // 3` (min 5s); a lost lease sets an abort event that
+process_file polls before the paid stages (embedding, vector upsert), so a
+zombie worker stops instead of re-paying work whose completion would be
+fenced out anyway. Completion is additionally fenced by the worker id.
 
 ## Stage 2 — Per-file ingestion (`ingestion/pipeline.py: process_file`)
 
@@ -533,9 +542,12 @@ page_based? (pdf/png/jpg/jpeg/tif/tiff/bmp/webp)
 
 - each FallbackOutput → element kind→type: heading→HEADING, list_item→LIST_ITEM,
   vision_description→PICTURE, ocr_text/text_parser_fallback→TEXT;
-  metadata.extraction = {engine: nebius_vlm, model: <vlm model>}
+  metadata.extraction = by actual source: `{engine: text_parser}` for
+  text-parser fallbacks, `{engine: tesseract}` when no successful VLM call
+  was recorded for the output's image (good local OCR), else
+  `{engine: nebius_vlm, model: <vlm model>}`
 - CSV: if routing.csv_data AND canonical has NO table element → synthesize
-  csv-fallback-table (engine: csv_parser via tabular chunker default)
+  csv-fallback-table (engine: csv_parser)
 - extraction_metrics built here (see "Metrics" below)
 
 ### Preprocessing (always, in order)
@@ -589,16 +601,24 @@ remote embedding provider? → total_prompt_tokens/requests appended to
 ```
 derived/<v>/canonical_document.json  (full canonical doc + metadata incl.
   document_profile, classification, routing, extraction_metrics)
-derived/<v>/ingestion_summary.json   (all reports + chunk counts + warnings)
+derived/<v>/ingestion_summary.json   (all reports + chunk counts + warnings;
+  built from the POST-REDACTION metadata copies — the scanners' in-place
+  redactions can never be bypassed by re-serialising live objects)
+expired derived/<v>/ directories are swept at boot (DERIVED_RETENTION_DAYS)
 run_worker_once:
   mark_completed(version, worker, extraction_metrics)  [atomic; owns lease?]
-    YES → _move_to_safe: R2 move to available/ + sync objectKey/storage_path
-          (best-effort: move failure logged, object left, DB already available)
+    YES → _shift_object_folder(available): R2 move to safe/ + fenced key sync
+          (best-effort: move failure logged, object left, DB already available;
+           a 0-row key sync is disambiguated, divergence logged loudly)
     NO  → log "lost claim" (another worker won)
-  any exception → mark_failed(retryable=True):
-    attempts < 5 → processing_failed + next_retry_at = now + 30*2^(attempts-1)
-                   capped 1800s
-    attempts >= 5 → dead-lettered (ingestion_dead_lettered_at set)
+  any exception → mark_failed(retryable = not _is_permanent_error):
+    permanent (schema drift, dimension mismatch, deterministic Docling parse
+    failure, missing object, …) → dead-letter immediately
+    retryable, attempts < 5 → processing_failed + next_retry_at = now +
+      30*2^(attempts-1) with equal jitter, capped 1800s
+    retryable, attempts >= 5 → dead-lettered (ingestion_dead_lettered_at set)
+      and the object moves to quarantined/ (fenced key sync)
+  a lost lease aborts process_file before the paid stages (embedding/upsert)
 ```
 
 ## Extraction metrics (transparency data)

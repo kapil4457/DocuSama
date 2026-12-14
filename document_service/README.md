@@ -45,11 +45,15 @@ setup this is a shared volume also mounted into the ClamAV container at
 for local OCR and a vision provider key for VLM escalation.
 
 ```bash
+# From the REPO ROOT (the parent of document_service/ — absolute
+# document_service.* imports resolve from there):
+cp document_service/.env.example document_service/.env   # DATABASE_URL, R2_*, EMBEDDING_*, CLAMAV_*
 cd document_service
-cp .env.example .env        # DATABASE_URL, R2_*, EMBEDDING_*, CLAMAV_*
 pip install -r requirements.txt
-pip install -e .            # main.py uses absolute document_service.* imports
-python main.py
+# Either invocation works (main.py bootstraps the repo root onto sys.path
+# when run as a script):
+python main.py                                  # …/document_service$ python main.py
+python -m document_service.main                 # repo root$
 ```
 
 > The process first runs a ClamAV readiness probe. Security still runs if the
@@ -70,13 +74,13 @@ flowchart TB
     classDef failure fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#7f1d1d;
     classDef store fill:#faf5ff,stroke:#7c3aed,stroke-width:1.5px,color:#4c1d95;
     classDef done fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#14532d;
-    subgraph s1["Stage 1 — Security loop (drained first)"]
+    subgraph s1["Stage 1 — Security loop (own thread)"]
         direction TB
         C1["claim uploaded / security_pending<br/>security lease + worker fencing"] --> DL["stage file → SECURITY_SCAN_DIR<br/>download from object storage"]
         DL --> VC{"per-format validator<br/>+ ClamAV scan"}
-        VC -- PASS --> OK1["status → ingesting<br/>object → safe/ prefix"]
+        VC -- PASS --> OK1["status → ingesting<br/>object stays in unprocessed/"]
         VC -- "FAIL / QUARANTINE" --> BAD1["status → security_failed<br/>object → quarantined/"]
-        VC -- "transient download error" --> RETRY1["back to uploaded<br/>(retry_count unchanged)"]
+        VC -- "transient download error" --> RETRY1["back to uploaded<br/>(retry_count+1, jittered backoff)"]
     end
     subgraph s2["Stage 2 — Ingestion loop"]
         direction TB
@@ -101,8 +105,9 @@ flowchart TB
 ```
 
 The two stages run in **separate threads** (`run_worker_loop`): the security
-loop drains its queue before each ingestion cycle, so a security backlog can
-never starve ingestion (and vice versa). Full decision-point map:
+loop and the ingestion loop each drain their own claim queue with adaptive
+idle polling, so a security backlog can never starve ingestion (and vice
+versa). Full decision-point map:
 [PIPELINE_FLOW.md](PIPELINE_FLOW.md).
 
 ---
@@ -122,9 +127,13 @@ Statuses (`document_service/models/document.py`, mirrored in the backend):
   `DB_MAX_OVERFLOW` 10 by default).
 - **Retries:** ingestion retries with exponential backoff
   (`ingestion_next_retry_at`), bounded attempts, then dead-lettered
-  (`ingestion_dead_lettered_at`); security retries are bounded by
-  `SECURITY_MAX_RETRIES` (default 5) plus a per-job lease-renewal cap
-  (`SECURITY_JOB_TIMEOUT_SECONDS`, default 1800; 0 disables).
+  (`ingestion_dead_lettered_at`; the object then moves to `quarantined/`).
+  Security retries are bounded by `SECURITY_MAX_RETRIES` (default 5) with
+  equal-jitter exponential backoff (`security_next_retry_at`); interrupted
+  claims (crashed workers, expired leases) count toward the same budget and
+  dead-letter once it is exhausted. A per-job lease-renewal cap
+  (`SECURITY_JOB_TIMEOUT_SECONDS`, default 1800; 0 disables) stops a hung
+  scan from holding its lease forever.
 - **Object prefixes mirror status groups:** `unprocessed/` (uploaded /
   security_* / ingesting), `quarantined/` (security_failed /
   processing_failed), `safe/` (available).
@@ -161,8 +170,8 @@ pages → extract → canonicalize → chunk → redact → embed → index.
 | Engine | Used for | Notes |
 |---|---|---|
 | Docling (RapidOCR + TableFormer) | Primary parse of PDFs/images | Always runs first |
-| TextParser / CSVParser | `.txt`/`.md` (and CSV) files; exact-content paths | Deterministic, no model |
-| Local OCR (Tesseract, `OCR_PROVIDER=tesseract\|none`) | Scanned pages first | Escalation judged on `OCR_MIN_CHARS` (40) / `OCR_MIN_ALPHA_RATIO` (0.55) |
+| TextParser / CSVParser | `.txt` exact-content path (and CSV rows as fallback); `.md` uses Docling with TextParser as a zero-text fallback/audit only | Deterministic, no model |
+| Local OCR (Tesseract, `OCR_PROVIDER=tesseract\|auto`, anything else disables) | Scanned pages first | Escalation judged on `OCR_MIN_CHARS` (40) / `OCR_MIN_ALPHA_RATIO` (0.55) |
 | Remote VLM (Nebius `google/gemma-3-27b-it` default, `FALLBACK_PROVIDER`) | Pages whose OCR output is poor (`OCR_RETRY` / `VISION_REVIEW`) | **OCR-first, VLM escalation only — never VLM-direct**; opt-in, pluggable via provider registry |
 | Embedding provider | Chunk vectors | `EMBEDDING_PROVIDER` selects remote vs local (`INGESTION_EMBEDDING_MODEL`, default `sentence-transformers/all-MiniLM-L6-v2`) |
 
@@ -201,6 +210,8 @@ document (`extraction_metrics`).
   `derived/<version_id>/` (root overridable via `DERIVED_ROOT`); the two JSON
   reports are also mirrored best-effort to `derived/<version_id>/` in object
   storage so ephemeral workers don't strand them. Images stay local-only.
+  Expired artifact directories are swept at worker boot
+  (`DERIVED_RETENTION_DAYS`, default 7; 0 disables the sweep).
 - **Review queue:** router findings (vision-review pending, classification
   issues, processor-not-configured, …) persist to `document_review_actions` and
   surface in the UI (document row → "Ingestion review actions") for org admins
@@ -219,12 +230,12 @@ below are the code defaults.
 | Database | `DATABASE_URL` (`postgresql+psycopg2://postgres@localhost:5433/docusama` in code — set it explicitly), `DB_POOL_SIZE` (5), `DB_MAX_OVERFLOW` (10), `DB_POOL_TIMEOUT` (30) | `init_db()` = `create_all()` + idempotent column migrations (`database.py`); beyond column adds, use a real migration tool |
 | Worker | `WORKER_POLL_INTERVAL` (30s idle cap), `WORKER_BATCH_SIZE` (10), `INGESTION_BATCH_SIZE` (3), `INGESTION_POLL_INTERVAL` (10), `HEALTH_PORT` (0 = disabled) | |
 | Security | `MAX_FILE_SIZE` / `MAX_PROCESSING_SIZE` (50 MiB), `SECURITY_MAX_RETRIES` (5), `SECURITY_PARALLEL_WORKERS` (4), `SECURITY_JOB_TIMEOUT_SECONDS` (1800), `CLAMAV_HOST` (127.0.0.1), `CLAMAV_PORT` (3310), `CLAMAV_TIMEOUT` (120), `SECURITY_SCAN_DIR`, `CLAMAV_SHARED_MOUNT_CONTAINER` (`/shared`) | Scan dir must be the host path of the volume mounted into ClamAV |
-| OCR/classifier | `OCR_PROVIDER` (`tesseract`), `TESSERACT_CMD`, `OCR_ESCALATE_TO_VLM` (true), `OCR_MIN_CHARS` (40), `OCR_MIN_ALPHA_RATIO` (0.55), `CLASSIFIER_*` thresholds | |
+| OCR/classifier | `OCR_PROVIDER` (`tesseract`; `auto` also accepted; any other value disables the OCR tier), `TESSERACT_CMD`, `OCR_ESCALATE_TO_VLM` (true), `OCR_MIN_CHARS` (40), `OCR_MIN_ALPHA_RATIO` (0.55), `CLASSIFIER_*` thresholds | |
 | Embeddings | `EMBEDDING_PROVIDER` (empty = local), `EMBEDDING_MODEL` (`Qwen/Qwen3-Embedding-8B`), `EMBEDDING_DIMENSIONS` (0 = native), `EMBEDDING_TIMEOUT` (120), `EMBEDDING_PARALLEL_WORKERS` (4), `VECTOR_DIMENSION` (4096), `INGESTION_EMBEDDING_MODEL`, `INGESTION_EMBEDDING_DEVICE` | **Dimension must match the `document_chunks.embedding` column and the backend** — mismatch fails pipeline build at boot (fail-fast) |
-| VLM fallback | `FALLBACK_PROVIDER` (empty = disabled), `FALLBACK_TIMEOUT` (120), `FALLBACK_MAX_TOKENS` (2048), `FALLBACK_PARALLEL_WORKERS` (4), `FALLBACK_MAX_CALLS_PER_DOCUMENT` (0 = unlimited), `FALLBACK_MAX_IMAGE_DIMENSION` (2000), `NEBIUS_API_KEY/BASE_URL/VISION_MODEL` | Unknown provider with missing key degrades to manual-review actions |
+| VLM fallback | `FALLBACK_PROVIDER` (empty = disabled), `FALLBACK_TIMEOUT` (120), `FALLBACK_MAX_TOKENS` (2048), `FALLBACK_PARALLEL_WORKERS` (4), `FALLBACK_MAX_CALLS_PER_DOCUMENT` (200; 0 = unlimited), `FALLBACK_MAX_IMAGE_DIMENSION` (2000), `NEBIUS_API_KEY/BASE_URL/VISION_MODEL` | Unknown provider with missing key degrades to manual-review actions |
 | Chunking | `MIN_CHUNK_CHARS` (80) | Keep in sync with backend `RAG_MIN_CHUNK_CHARS` |
 | Storage | `R2_ACCOUNT_ID/ACCESS_KEY_ID/SECRET_ACCESS_KEY/BUCKET_NAME/ENDPOINT` | Same bucket/prefixes as backend |
-| Runtime | `LOG_LEVEL` (INFO), `DERIVED_ROOT` | |
+| Runtime | `LOG_LEVEL` (INFO), `DERIVED_ROOT`, `DERIVED_RETENTION_DAYS` (7; 0 = never sweep) | |
 
 ---
 
@@ -295,9 +306,9 @@ python -m unittest discover -s document_service/tests -t . -v
 cd document_service && python e2e_flow_test.py   # needs live DB + R2 + ClamAV; see file header
 ```
 
-| File | Covers (45 tests) |
+| File | Covers (62 tests) |
 |---|---|
-| `tests/test_audit_fixes.py` (37) | Audit-fix regressions across claiming, retries, redaction, credits paths |
+| `tests/test_audit_fixes.py` (54) | Audit-fix regressions across claiming, retries, backoff, redaction (incl. artifacts + filenames), validator bypasses, credits paths |
 | `tests/test_canonical_scanning.py` (3) | Canonical PII/secret scanning incl. `original_text` handling |
 | `tests/test_chunk_ordering.py` (5) | Inline table ordering, header merges, lead-in merging, noise floor |
 

@@ -4,8 +4,8 @@ Creates a real DB row + real R2 object (mimicking backend register+complete),
 runs the real process_version with the real orchestrator + ClamAV, then audits:
   1. Status transitions in DB: uploaded -> security_running -> ingesting
      (clean) or security_failed (infected)
-  2. R2 folder shift: uploaded/ -> ingesting/ on PASS, security_failed/ on
-     quarantine
+  2. R2 folder shift: stays in unprocessed/ on PASS (ingesting maps to the
+     same folder), moves to quarantined/ on security_failed
   3. objectKey/storage_path updated to the new location
   4. File actually exists at the new key (and not at the old one)
   5. Reason persisted for the quarantine path

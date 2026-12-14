@@ -63,8 +63,12 @@ class Settings(BaseSettings):
     # page) absorbs scanned pages FIRST; the VLM is invoked ONLY as an
     # escalation when OCR output looks poor (handwriting, stamps, complex
     # layouts). Page fallbacks never call the VLM directly.
-    ocr_provider: str = "tesseract"  # tesseract|none
-    tesseract_cmd: str = ""  # Windows: C:\Program Files\Tesseract-OCR\tesseract.exe
+    # Values: "tesseract" or "auto" enable the local OCR tier (probed at
+    # boot); any other value (incl. "none") disables it.
+    ocr_provider: str = "tesseract"  # tesseract|auto (anything else disables)
+    # Explicit binary path (e.g. Windows: C:\Program Files\Tesseract-OCR\tesseract.exe).
+    # Empty = pytesseract's default PATH resolution (probed at boot).
+    tesseract_cmd: str = ""
     ocr_escalate_to_vlm: bool = True
     # Escalation thresholds: fewer than min_chars, or less than min_alpha_ratio
     # alphanumeric content, is judged "poor" and escalates to the VLM.
@@ -113,6 +117,10 @@ class Settings(BaseSettings):
     # Derived artifacts root. Empty = <service>/derived. The legacy
     # DOCUSAMA_DERIVED_ROOT env var is still honoured by the pipeline.
     derived_root: str = ""
+    # Retention window (days) for derived/<version_id>/ directories; the
+    # pipeline sweeps expired directories at boot. 0 disables the sweep
+    # (artifacts then accumulate forever — not recommended).
+    derived_retention_days: int = 7
 
     # Fallback OCR/Vision provider (VLM) — escalation only, after OCR.
     # Empty or "none" disables VLM escalation; flagged pages whose OCR output
@@ -121,8 +129,11 @@ class Settings(BaseSettings):
     fallback_timeout: float = 120.0
     fallback_max_tokens: int = 2048
     fallback_parallel_workers: int = 4
-    # Per-document cap on page-level VLM escalations; 0 = unlimited.
-    fallback_max_calls_per_document: int = 0
+    # Per-document cap on page-level fallback calls (OCR tier + VLM
+    # escalation); overflow pages become manual-review pending actions.
+    # Bounded by default: a fully-scanned upload cannot turn into an
+    # unbounded per-page VLM bill. 0 = unlimited (not recommended).
+    fallback_max_calls_per_document: int = 200
     fallback_max_image_dimension: int = 2000
 
     # Nebius Token Factory (OpenAI-compatible vision API)
