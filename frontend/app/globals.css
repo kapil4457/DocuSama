@@ -13,6 +13,14 @@
 
 .dark {
   color-scheme: dark;
+  /* These tokens feed the unlayered `body` rules below. Unlayered CSS
+   * out-cascades Tailwind's layered utilities, so the body's dark: classes
+   * (dark:bg-zinc-900 / dark:text-zinc-50) could never win — without these
+   * overrides the body kept painting #fafafa in dark mode while the
+   * navbar/footer/cards flipped, leaving the content area light. Values
+   * mirror zinc-900/zinc-50 so the tokens and utilities always agree. */
+  --background: #18181b;
+  --foreground: #fafafa;
 }
 
 @theme inline {
