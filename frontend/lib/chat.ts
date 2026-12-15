@@ -10,7 +10,8 @@ export interface Citation {
   document_id: string;
   document_name: string;
   version_id: string;
-  pages: number[];
+  /** Some citations are chunk-level (e.g. CSV tables) and carry no pages. */
+  pages?: number[];
   chunk_ids: string[];
   source_engine?: string | null;
   sub_query?: string;

@@ -33,9 +33,16 @@ const fmtPeriod = (p: string) => {
 
 function useSeriesColors() {
   // CSS classes swap light/dark; JS needs concrete values for SVG fills,
-  // so track the `.dark` class on <html> live (theme init script keeps it
-  // in sync with the OS preference).
-  const [dark, setDark] = useState(false);
+  // so track the `.dark` class on <html> live (theme init script and the
+  // navbar theme toggle keep it in sync with the stored/OS preference).
+  // Lazy initializer: charts are client-only (dynamic import), so reading
+  // the class on first render avoids a one-frame light-palette flash in
+  // dark mode.
+  const [dark, setDark] = useState(
+    () =>
+      typeof document !== "undefined" &&
+      document.documentElement.classList.contains("dark")
+  );
   useEffect(() => {
     const sync = () =>
       setDark(document.documentElement.classList.contains("dark"));
@@ -59,7 +66,7 @@ function useSeriesColors() {
 
 export function OrgSpendChart({ months }: { months: MonthlySpendPoint[] }) {
   const palette = useSeriesColors();
-  const [hover, setHover] = useState<{ period: string; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<{ period: string; x: number; y: number; w: number } | null>(null);
 
   const data = useMemo(() => {
     const perUser = new Map<string, string>();
@@ -133,7 +140,7 @@ export function OrgSpendChart({ months }: { months: MonthlySpendPoint[] }) {
               <g key={m.period}
                  onMouseEnter={(e) => {
                     const rect = (e.currentTarget as SVGElement).ownerSVGElement!.getBoundingClientRect();
-                    setHover({ period: m.period, x: e.clientX - rect.left, y: e.clientY - rect.top });
+                    setHover({ period: m.period, x: e.clientX - rect.left, y: e.clientY - rect.top, w: rect.width });
                   }}
                  onMouseLeave={() => setHover(null)}>
                 {/* hit target bigger than the mark */}
@@ -145,12 +152,12 @@ export function OrgSpendChart({ months }: { months: MonthlySpendPoint[] }) {
                 ))}
                 {/* direct label: only the month total, never per-segment numbers */}
                 <text x={x + barW / 2} y={H - 8} textAnchor="middle"
-                      className="fill-zinc-500 dark:fill-zinc-400" fontSize={10}>
+                      className="fill-zinc-500 dark:fill-zinc-400" fontSize={12}>
                   {fmtPeriod(m.period)}
                 </text>
                 {m.totalCostMicros > 0 && (
                   <text x={x + barW / 2} y={PAD_T - 1} textAnchor="middle"
-                        className="fill-zinc-700 dark:fill-zinc-300" fontSize={10} fontWeight={600}>
+                        className="fill-zinc-700 dark:fill-zinc-300" fontSize={12} fontWeight={600}>
                     {fmtUsd(m.totalCostMicros)}
                   </text>
                 )}
@@ -161,11 +168,19 @@ export function OrgSpendChart({ months }: { months: MonthlySpendPoint[] }) {
         {hover && (() => {
           const m = months.find((p) => p.period === hover.period);
           if (!m) return null;
+          // Clamp so the centered tooltip never spills past either edge
+          // of the chart container on narrow screens.
+          const left = Math.min(Math.max(hover.x, 72), Math.max(hover.w - 72, 72));
           return (
             <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs shadow-md dark:border-zinc-700 dark:bg-zinc-800"
-                 style={{ left: hover.x, top: hover.y - 8 }}>
+                 style={{ left, top: hover.y - 8 }}>
               <div className="font-semibold mb-1">{fmtPeriod(m.period)} — {fmtUsd(m.totalCostMicros)}</div>
-              {m.users.slice(0, 5).map((u) => (
+              {[...m.users]
+                // Top spenders first — the tooltip must mirror the bars'
+                // stacking order, not the API's array order.
+                .sort((a, b) => b.costMicros - a.costMicros)
+                .slice(0, 5)
+                .map((u) => (
                 <div key={u.userId} className="flex justify-between gap-4 text-zinc-600 dark:text-zinc-400">
                   <span className="truncate">{u.userName}</span>
                   <span className="tabular-nums">{fmtUsd(u.costMicros)}</span>
@@ -210,7 +225,7 @@ export function OrgSpendChart({ months }: { months: MonthlySpendPoint[] }) {
  * required; 2px surface gaps between segments; hover tooltip per month. */
 export function UserSpendChart({ months }: { months: UserSpendPoint[] }) {
   const palette = useSeriesColors();
-  const [hover, setHover] = useState<{ period: string; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<{ period: string; x: number; y: number; w: number } | null>(null);
   const W = 560, H = 180, PAD_B = 22, PAD_T = 10;
   const maxCents = Math.max(1, ...months.map((m) => m.costMicros || 0));
   const scale = (cents: number) => Math.min(H - PAD_B - PAD_T, Math.max(0, (cents || 0) / maxCents) * (H - PAD_B - PAD_T));
@@ -253,7 +268,7 @@ export function UserSpendChart({ months }: { months: UserSpendPoint[] }) {
               <g key={m.period}
                  onMouseEnter={(e) => {
                     const rect = (e.currentTarget as SVGElement).ownerSVGElement!.getBoundingClientRect();
-                    setHover({ period: m.period, x: e.clientX - rect.left, y: e.clientY - rect.top });
+                    setHover({ period: m.period, x: e.clientX - rect.left, y: e.clientY - rect.top, w: rect.width });
                   }}
                  onMouseLeave={() => setHover(null)}>
                 <rect x={x - 6} y={PAD_T} width={barW + 12} height={H - PAD_B - PAD_T} fill="transparent" />
@@ -263,12 +278,12 @@ export function UserSpendChart({ months }: { months: UserSpendPoint[] }) {
                 ))}
                 {m.costMicros > 0 && (
                   <text x={x + barW / 2} y={PAD_T - 1} textAnchor="middle"
-                        className="fill-zinc-700 dark:fill-zinc-300" fontSize={10} fontWeight={600}>
+                        className="fill-zinc-700 dark:fill-zinc-300" fontSize={12} fontWeight={600}>
                     {fmtUsd(m.costMicros)}
                   </text>
                 )}
                 <text x={x + barW / 2} y={H - 8} textAnchor="middle"
-                      className="fill-zinc-500 dark:fill-zinc-400" fontSize={10}>
+                      className="fill-zinc-500 dark:fill-zinc-400" fontSize={12}>
                   {fmtPeriod(m.period)}
                 </text>
               </g>
@@ -278,9 +293,12 @@ export function UserSpendChart({ months }: { months: UserSpendPoint[] }) {
         {hover && (() => {
           const m = months.find((p) => p.period === hover.period);
           if (!m) return null;
+          // Clamp so the centered tooltip never spills past either edge
+          // of the chart container on narrow screens.
+          const left = Math.min(Math.max(hover.x, 72), Math.max(hover.w - 72, 72));
           return (
             <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs shadow-md dark:border-zinc-700 dark:bg-zinc-800"
-                 style={{ left: hover.x, top: hover.y - 8 }}>
+                 style={{ left, top: hover.y - 8 }}>
               <div className="font-semibold mb-1">{fmtPeriod(m.period)} — {fmtUsd(m.costMicros)}</div>
               <div className="flex justify-between gap-4 text-zinc-600 dark:text-zinc-400">
                 <span>Response generation</span>

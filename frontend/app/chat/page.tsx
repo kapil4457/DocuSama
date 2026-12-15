@@ -33,6 +33,13 @@ export default function ChatPage() {
   const [newOpen, setNewOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ConversationDTO | null>(null);
 
+  // Stable scalars for the guard effect: depending on the `user` object
+  // directly would refetch the list on every silent token refresh (each
+  // rotation mints a new object identity).
+  const userId = user?.userId;
+  const role = user?.role;
+  const organizationId = user?.organizationId;
+
   const handleDeleted = (id: string) => {
     setConversations((prev) => (prev ? prev.filter((c) => c.id !== id) : prev));
     setDeleteTarget(null);
@@ -56,17 +63,17 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!ready) return; // wait for localStorage hydration before guarding
-    if (!user) {
+    if (!userId) {
       router.replace("/login");
       return;
     }
-    if (user.role === "super_admin" || !user.organizationId) {
+    if (role === "super_admin" || !organizationId) {
       // Chat is scoped to an organization; super admins have no org.
       router.replace("/");
       return;
     }
     void loadList();
-  }, [user, ready, router, loadList]);
+  }, [ready, userId, role, organizationId, router, loadList]);
 
   if (!ready || loading || conversations === null) {
     return (
@@ -126,7 +133,7 @@ export default function ChatPage() {
             <li key={c.id} className="relative">
               <Link
                 href={`/chat/${encodeURIComponent(c.id)}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 pr-12 transition-colors animate-in rise-in-sm duration-300 ease-out-soft hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:hover:bg-zinc-800/50"
+                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 pr-12 motion-safe:transition-colors animate-in rise-in-sm duration-300 ease-out-soft hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:hover:bg-zinc-800/50"
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-zinc-950 dark:text-zinc-50">
@@ -148,7 +155,7 @@ export default function ChatPage() {
                 type="button"
                 aria-label={`Delete conversation ${c.title}`}
                 onClick={() => setDeleteTarget(c)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                className="absolute right-3 top-1/2 -translate-y-1/2 flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 motion-safe:transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
               >
                 <Trash2 className="size-4" />
               </button>
@@ -273,7 +280,7 @@ function NewConversationModal({
               id="convo-scope"
               value={workspaceId}
               onChange={(e) => setWorkspaceId(e.target.value)}
-              className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50"
+              className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50"
             >
               <option value="">Select a workspace…</option>
               {workspaces.map((w) => (
@@ -287,13 +294,12 @@ function NewConversationModal({
                 Couldn&apos;t load your workspaces — close and reopen this dialog to retry.
               </p>
             ) : (
-              scope === "workspace" &&
               !workspaceId && <p className="text-xs text-zinc-400">Select a workspace to continue.</p>
             )}
           </div>
         )}
         {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
             {error}
           </p>
         )}
@@ -355,7 +361,7 @@ function DeleteConversationModal({
       </DialogHeader>
       <DialogClose onClose={onClose} />
       {error && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
           {error}
         </p>
       )}
@@ -395,7 +401,7 @@ function ScopeOption({
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30 ${
+      className={`flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30 ${
         selected
           ? "border-zinc-950 bg-zinc-50 dark:border-zinc-100/60 dark:bg-zinc-800/50"
           : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800/40 dark:hover:bg-zinc-800/50"

@@ -34,10 +34,19 @@ export interface ModelConfigInput {
   active: boolean;
 }
 
+/** One link of a task chain as sent by GET /admin/ai-gateways/organization/:id/tasks.
+ *  Global-source entries: {gateway (registry name), provider, model}.
+ *  Org-source entries: the full model dict plus gatewayName (registry name). */
+export type TaskChainLink =
+  | { gateway: string | null; provider: string | null; model: string }
+  | ({ model: string; gatewayName?: string | null } & Record<string, unknown>)
+  | null;
+
 export interface TaskChainEntry {
   task: string;
-  source: string; // gateway | gateway-default
-  chain: ({ gateway: string | null; provider: string | null; model: string } | null)[];
+  /** "org" = organization override; "global" = platform default pool. */
+  source: "org" | "global";
+  chain: TaskChainLink[];
 }
 
 // --- gateways ---

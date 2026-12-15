@@ -9,6 +9,7 @@ export default function robots(): MetadataRoute.Robots {
         "/admin",
         "/chat",
         "/change-password",
+        "/doc-guide",
         "/global-documents",
         "/login",
         "/manage-organizations",

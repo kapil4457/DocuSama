@@ -12,7 +12,7 @@ export function Input({
       ref={ref}
       type={type}
       className={cn(
-        "flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-950 shadow-xs transition-colors dark:bg-zinc-800/60 dark:text-zinc-50",
+        "flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-950 shadow-xs motion-safe:transition-colors dark:bg-zinc-800/60 dark:text-zinc-50",
         "placeholder:text-zinc-500",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/25 focus-visible:border-zinc-400",
         "disabled:cursor-not-allowed disabled:opacity-50",

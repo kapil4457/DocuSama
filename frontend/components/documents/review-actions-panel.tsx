@@ -80,9 +80,9 @@ export function ReviewActionsPanel({ documentId }: { documentId: string }) {
         <div className="flex items-center gap-2 py-1 text-sm text-zinc-400">
           <Loader2 className="size-3.5 animate-spin" /> Loading…
         </div>
-      ) : actions.length === 0 ? (
+      ) : actions.length === 0 && !error ? (
         <p className="text-xs text-zinc-500">No review actions for this document.</p>
-      ) : (
+      ) : actions.length === 0 ? null : (
         <ul className="space-y-2">
           {actions.map((a) => (
             <li

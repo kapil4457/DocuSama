@@ -193,7 +193,7 @@ components/
 ├── chat/        markdown.tsx (react-markdown + remark-gfm), sources-dialog.tsx
 ├── documents/   review-actions-panel.tsx (ingestion review queue UI)
 ├── stats/       ai-credits-card, consumption-panel, range-filter, spend-charts (SVG)
-└── navbar.tsx · footer.tsx · footer-year.tsx
+└── navbar.tsx · footer.tsx · footer-year.tsx · theme-toggle.tsx (light/dark/system)
 
 lib/
 ├── config.ts    API_BASE (NEXT_PUBLIC_API_URL, default http://localhost:8000)
@@ -252,10 +252,12 @@ There is **no frontend test runner** in `package.json`. The gate is:
 npm run build && npm run lint
 ```
 
-Backend and evaluation suites run in CI (`.github/workflows/tests.yml`); frontend
-type/build errors fail locally via `next build`. When behavior changes, verify
-the affected flow manually against a running backend (chat SSE, upload lifecycle,
-402/429 banners, temporary-password confinement).
+Backend and evaluation suites run in CI (`.github/workflows/tests.yml`); the
+same workflow also runs a **frontend job** (`npm ci` → lint → build) so
+type/build errors fail the pipeline, not just a local run. When behavior
+changes, verify the affected flow manually against a running backend (chat
+SSE, upload lifecycle, 402/429 banners, temporary-password confinement,
+light/dark/system theme switching).
 
 System context: [root README](../README.md) · API:
 [backend README](../backend/README.md) · Worker:

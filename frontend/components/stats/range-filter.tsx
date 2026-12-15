@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -76,15 +76,16 @@ export function RangeFilter({
   const [open, setOpen] = useState(false);
   const [customFrom, setCustomFrom] = useState(value.from.slice(0, 10));
   const [customTo, setCustomTo] = useState(value.to.slice(0, 10));
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const rangeLabel = formatRangeLabel(value);
-  const presetLabels = useMemo(
-    () =>
-      Object.fromEntries(
-        PRESETS.map((p) => [p.key, formatRangeLabel(presetRange(p.key))])
-      ) as Record<Preset, string>,
-    []
-  );
+  // Computed per render (six tiny date formats): memoizing with [] would
+  // go stale across UTC day/month boundaries — the dropdown would show
+  // yesterday's spans and fail to highlight a just-clicked preset.
+  const presetLabels = Object.fromEntries(
+    PRESETS.map((p) => [p.key, formatRangeLabel(presetRange(p.key))])
+  ) as Record<Preset, string>;
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +93,15 @@ export function RangeFilter({
       if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    // Move focus into the dialog so keyboard users don't Tab through the
+    // page behind it; restore the trigger when it closes. Capture the
+    // node now — ref.current may be stale by cleanup time.
+    const trigger = triggerRef.current;
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      trigger?.focus({ preventScroll: true });
+    };
   }, [open]);
 
   const toggleOpen = () => {
@@ -136,6 +145,7 @@ export function RangeFilter({
   return (
     <div className="relative">
       <Button
+        ref={triggerRef}
         variant="outline"
         size="sm"
         className="cursor-pointer gap-2"
@@ -146,15 +156,17 @@ export function RangeFilter({
       >
         <CalendarDays className="size-4 text-zinc-400" />
         <span className="hidden sm:inline">{rangeLabel}</span>
-        <ChevronDown className={`size-3.5 text-zinc-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        <ChevronDown className={`size-3.5 text-zinc-400 motion-safe:transition-transform motion-safe:duration-200 ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-label="Date range"
-            className={`absolute top-full z-50 mt-2 w-64 rounded-xl border border-zinc-200/80 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-800 ${
+            className={`absolute top-full z-50 mt-2 w-64 rounded-xl border border-zinc-200/80 bg-white p-1.5 shadow-xl outline-none dark:border-zinc-700 dark:bg-zinc-800 ${
               align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left"
             } animate-in drop-in duration-200 ease-out-soft`}
           >
@@ -167,7 +179,7 @@ export function RangeFilter({
                     type="button"
                     aria-pressed={active}
                     onClick={() => applyPreset(p.key, p.label)}
-                    className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30 ${
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30 ${
                       active
                         ? "bg-zinc-950 text-zinc-50 dark:bg-zinc-100 dark:text-zinc-950"
                         : "text-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 dark:text-zinc-300"

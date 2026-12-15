@@ -34,8 +34,14 @@ export default function ChangePasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    // Mirrors the backend's validation (min 8, max 256) so a too-long
+    // password fails visibly here instead of as a stringified 422 blob.
     if (newPassword.length < 8) {
       setError("New password must be at least 8 characters long.");
+      return;
+    }
+    if (newPassword.length > 256) {
+      setError("New password must be at most 256 characters long.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -57,7 +63,8 @@ export default function ChangePasswordPage() {
           ...user,
           accessToken: data.accessToken,
           refreshToken: data.refreshToken ?? user.refreshToken,
-          passwordChangeRequired: false,
+          // Mirror the authoritative server flag, not a hardcoded value.
+          passwordChangeRequired: data.passwordChangeRequired ?? false,
         });
       }
       router.push("/");
@@ -119,6 +126,7 @@ export default function ChangePasswordPage() {
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
                 minLength={8}
+                maxLength={256}
                 autoComplete="new-password"
                 disabled={loading}
                 aria-describedby={error ? "change-password-error" : undefined}
@@ -134,6 +142,7 @@ export default function ChangePasswordPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
+                maxLength={256}
                 autoComplete="new-password"
                 disabled={loading}
                 aria-describedby={error ? "change-password-error" : undefined}

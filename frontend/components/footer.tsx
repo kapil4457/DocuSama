@@ -18,7 +18,7 @@ function GitHubIcon() {
 }
 
 const socialLinkClassName =
-  "flex size-6 items-center justify-center rounded-md text-zinc-400 transition-colors hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-zinc-300 dark:focus-visible:ring-zinc-300/30";
+  "flex size-6 items-center justify-center rounded-md text-zinc-400 motion-safe:transition-colors hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-zinc-300 dark:focus-visible:ring-zinc-300/30";
 
 export function Footer() {
   return (

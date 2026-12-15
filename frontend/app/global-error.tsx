@@ -2,7 +2,17 @@
 
 // Replaces the root layout when it fails to render, so it must provide
 // its own <html> and <body>. Inline styles only — globals.css (imported
-// by the root layout) is not guaranteed to be present here.
+// by the root layout) is not guaranteed to be present here — but an
+// embedded <style> block still lets dark-mode users get a dark page
+// instead of a blinding white one.
+const styles = `
+  @media (prefers-color-scheme: dark) {
+    body { background: #18181b !important; color: #fafafa !important; }
+    p[style] { color: #a1a1aa !important; }
+    button[style] { background: #fafafa !important; color: #18181b !important; }
+  }
+`;
+
 export default function GlobalError({
   reset,
 }: {
@@ -25,6 +35,7 @@ export default function GlobalError({
           textAlign: "center",
         }}
       >
+        <style>{styles}</style>
         <div>
           <h1 style={{ fontSize: "1.25rem", fontWeight: 600 }}>Something went wrong</h1>
           <p style={{ color: "#71717a", fontSize: "0.875rem", marginTop: "0.5rem" }}>

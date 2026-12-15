@@ -51,9 +51,12 @@ export default function AiCreditsPage() {
   // pending edits keyed by userId
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
-  // server-driven: persisted allocations by userId (null = unlimited)
-  const [allocations, setAllocations] = useState<Record<string, number | null>>({});
+  // server-driven: persisted allocations by userId (absence = unlimited)
+  const [allocations, setAllocations] = useState<Record<string, number>>({});
   const [timeseries, setTimeseries] = useState<MonthlySpendPoint[]>([]);
+  // Guards load() ordering: a slow response for an older period must not
+  // overwrite a newer one (which would also revert the period input).
+  const loadSeqRef = useRef(0);
   // per-member allocation audit trail: userId → entries (fetched on expand)
   const [historyByUser, setHistoryByUser] = useState<Record<string, AllocationHistoryEntry[]>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
@@ -78,6 +81,7 @@ export default function AiCreditsPage() {
       const key = `${orgId}|${period}`;
       if (!force && lastLoadKeyRef.current === key) return Promise.resolve();
       lastLoadKeyRef.current = key;
+      const seq = ++loadSeqRef.current;
       return Promise.all([
         fetchOrgCreditSummary(orgId, period),
         apiFetch<{ users: MemberRow[] }>(
@@ -86,6 +90,7 @@ export default function AiCreditsPage() {
         fetchOrgSpendTimeseries(orgId, 6),
       ])
         .then(([data, memberRes, ts]) => {
+          if (seq !== loadSeqRef.current) return; // superseded by a newer load
           setSummary(data);
           setMembers(memberRes.users ?? []);
           setTimeseries(ts.months ?? []);
@@ -99,9 +104,12 @@ export default function AiCreditsPage() {
           setError(null);
         })
         .catch((e) => {
+          if (seq !== loadSeqRef.current) return;
           setError(e instanceof Error ? e.message : "Failed to load AI credits");
         })
-        .finally(() => setLoading(false));
+        .finally(() => {
+          if (seq === loadSeqRef.current) setLoading(false);
+        });
     },
     [orgId, period]
   );
@@ -144,14 +152,16 @@ export default function AiCreditsPage() {
     }
     setSavingId(userId);
     try {
-      await setAiCreditAllocation(orgId!, userId, value);
+      const res = await setAiCreditAllocation(orgId!, userId, value);
       setDrafts((prev) => {
         const next = { ...prev };
         delete next[userId];
         return next;
       });
+      // The PUT response carries the persisted value: update the badge
+      // locally instead of refetching all three endpoints.
+      setAllocations((prev) => ({ ...prev, [userId]: res.monthlyDollars }));
       success("Allocation saved", `$${value.toFixed(2)}/month granted`);
-      void load(true);
     } catch (e) {
       if (e instanceof RateLimitError) {
         toastError("Rate limited", `Try again in ${e.retryAfterSeconds}s`);
@@ -231,8 +241,20 @@ export default function AiCreditsPage() {
           <Loader2 className="size-6 animate-spin text-zinc-400" />
         </div>
       ) : error ? (
-        <div className="mt-8 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-          {error}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
+          <span role="alert">{error}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="cursor-pointer"
+            onClick={() => {
+              setError(null);
+              setLoading(true);
+              void load(true);
+            }}
+          >
+            Try again
+          </Button>
         </div>
       ) : (
         <>
@@ -358,7 +380,7 @@ export default function AiCreditsPage() {
                     <Badge>
                       {allocation === undefined
                         ? "unlimited"
-                        : `$${(allocation ?? 0).toFixed(2)}/month`}
+                        : `$${allocation.toFixed(2)}/month`}
                     </Badge>
                     <Input
                       value={draft ?? ""}

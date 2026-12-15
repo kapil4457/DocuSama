@@ -7,7 +7,9 @@ import Link from "next/link";
 import {
     Plug,
   ArrowDown,
+  Check,
   ChevronDown,
+  Copy,
   FileText,
   Loader2,
   Send,
@@ -81,6 +83,8 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
 
   const [messages, setMessages] = useState<ChatMessageDTO[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Bumped by the load-error "Try again" button to re-run the load effect.
+  const [retryToken, setRetryToken] = useState(0);
   const [pending, setPending] = useState(false);
   const [input, setInput] = useState("");
   const [docOptions, setDocOptions] = useState<DocumentOption[] | null>(null);
@@ -99,6 +103,11 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
   const [liveSteps, setLiveSteps] = useState<AgentStep[]>([]);
   const [liveThinkingOpen, setLiveThinkingOpen] = useState(false);
   const [liveAnswer, setLiveAnswer] = useState("");
+  // Streaming draft buffer: SSE frames append here and flush to state at
+  // most once per animation frame, so long streams don't re-parse markdown
+  // per token.
+  const draftRef = useRef("");
+  const draftRafRef = useRef(0);
   const [stepsByMessage, setStepsByMessage] = useState<Record<string, AgentStep[]>>({});
   const [openThinking, setOpenThinking] = useState<Record<string, boolean>>({});
   const { success, error: toastError } = useToastHelpers();
@@ -109,6 +118,14 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
       streamAbortRef.current = null;
     };
   }, [conversationId]);
+
+  // Chat owns the viewport (see body.chat-shell in globals.css): the
+  // thread scrolls internally; the document itself never scrolls, so the
+  // navbar + thread + footer column is exactly 100dvh.
+  useEffect(() => {
+    document.body.classList.add("chat-shell");
+    return () => document.body.classList.remove("chat-shell");
+  }, []);
 
   const handleDelete = async () => {
     setDeleting(true);
@@ -165,7 +182,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [ready, conversationId, router]);
+  }, [ready, conversationId, router, retryToken]);
 
   const scope = conversationScope?.workspaceId ?? null;
 
@@ -190,12 +207,17 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
   // message list — new messages auto-scroll; scrolled-up users get a
   // "response ready" pill instead of a forced scroll.
   const stickToBottomRef = useRef(true);
+  // Set while a programmatic scroll is animating; its intermediate scroll
+  // events must not be mistaken for the user scrolling away, or live
+  // frames arriving mid-animation would de-pin the view.
+  const programmaticScrollRef = useRef(false);
   const didInitialScroll = useRef(false);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
 
   const scrollToBottom = useCallback((smooth = true) => {
     const el = containerRef.current;
     if (!el) return;
+    programmaticScrollRef.current = true;
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
   }, []);
 
@@ -203,6 +225,13 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
     const el = containerRef.current;
     if (!el) return;
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (programmaticScrollRef.current) {
+      // Our own scroll: keep pinning until it lands at the bottom, then
+      // resume letting user scrolls control the stickiness.
+      if (atBottom) programmaticScrollRef.current = false;
+      stickToBottomRef.current = true;
+      return;
+    }
     stickToBottomRef.current = atBottom;
     if (atBottom) setShowJumpToLatest(false);
   }, []);
@@ -233,6 +262,16 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
     if (!liveAnswer || !stickToBottomRef.current) return;
     requestAnimationFrame(() => scrollToBottom(false));
   }, [liveAnswer, scrollToBottom]);
+
+  // Flushes the streaming draft at most once per animation frame.
+  const clearDraft = useCallback(() => {
+    draftRef.current = "";
+    if (draftRafRef.current) {
+      cancelAnimationFrame(draftRafRef.current);
+      draftRafRef.current = 0;
+    }
+    setLiveAnswer("");
+  }, []);
 
   const handleSend = async () => {
     const query = input.trim();
@@ -283,39 +322,25 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
           setLiveSteps(stepsRef.current);
         },
         (content) => {
-          setLiveAnswer((current) => content === null ? "" : current + content);
+          // Append to the buffer and schedule a display-rate flush.
+          draftRef.current = content === null ? "" : draftRef.current + content;
+          if (!draftRafRef.current) {
+            draftRafRef.current = requestAnimationFrame(() => {
+              draftRafRef.current = 0;
+              setLiveAnswer(draftRef.current);
+            });
+          }
         },
         streamController.signal,
       );
-      // Local optimistic user message is replaced by the server history on
-      // next load; append the retrieval + answer messages from the response.
-      const retrievalMessage: ChatMessageDTO = {
-        id: `retrieval-${res.answer.id}`,
-        role: "assistant",
-        category: "retrieval",
-        content: "[retrieval record]",
-        citations: null,
-        metadata: {
-          retrieval: {
-            chunks_found: res.retrieved.length,
-            sources: res.retrieved,
-          },
-        },
-        intent: res.answer.intent,
-        needs_info: res.answer.needs_info ?? null,
-        prompt_tokens: null,
-        completion_tokens: null,
-        latency_ms: null,
-        model: null,
-        provider: null,
-        status: "complete",
-        created_at: new Date().toISOString(),
-      };
+      // The local optimistic user message is replaced by the server history
+      // on next load; append the authoritative answer from the response.
+      // (Retrieval audit rows stay server-side for support; the end-user
+      // UI renders only queries and answers.)
       setMessages((prev) => [
         // Keep the optimistic user message, adopting the server's id so it
         // matches a future history reload.
         ...(prev ?? []).map((m) => (m.id === localId ? { ...m, id: res.user_message_id } : m)),
-        retrievalMessage,
         res.answer,
       ]);
       // Attach the streamed trail to the answer (persisted in the answer's
@@ -326,7 +351,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
       }
       setLiveSteps([]);
       setLiveThinkingOpen(false);
-      setLiveAnswer("");
+      clearDraft();
       if (stickToBottomRef.current) {
         scrollToBottom();
       } else {
@@ -335,13 +360,27 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
         setShowJumpToLatest(true);
       }
     } catch (err) {
-      if (streamController.signal.aborted) return;
+      if (streamController.signal.aborted) {
+        // "Stop generating" (or conversation switch). The backend registers
+        // the turn before generation, so reconcile with the authoritative
+        // history — but only when this instance still owns the stream (a
+        // keyed remount nulls streamAbortRef before aborting).
+        if (streamAbortRef.current === streamController) {
+          try {
+            const res = await getMessages(conversationId);
+            setMessages(res.messages);
+          } catch {
+            // keep the optimistic state; nothing was lost visually
+          }
+        }
+        return;
+      }
       // Surface the error to the user immediately — clear the thinking
       // timeline, show the message, then reload authoritative history.
       const msg = err instanceof Error ? err.message : "Failed to send";
       setLiveSteps([]);
       setLiveThinkingOpen(false);
-      setLiveAnswer("");
+      clearDraft();
       toastError("Generation failed", msg);
       let persisted = false;
       try {
@@ -365,7 +404,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
         setPending(false);
         setLiveSteps([]);
         setLiveThinkingOpen(false);
-        setLiveAnswer("");
+        clearDraft();
         inputRef.current?.focus();
       }
     }
@@ -374,22 +413,47 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
   if (loadError && messages === null) {
     return (
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
           {loadError}
         </p>
-        <p className="mt-3 text-sm text-zinc-500">
-          <Link href="/chat" className="underline">
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <Button
+            variant="outline"
+            size="sm"
+            className="cursor-pointer"
+            onClick={() => {
+              setLoadError(null);
+              setRetryToken((t) => t + 1);
+            }}
+          >
+            Try again
+          </Button>
+          <Link href="/chat" className="text-zinc-500 underline">
             Back to conversations
           </Link>
-        </p>
+        </div>
       </main>
     );
   }
 
-  const visible = messages ?? [];
+  if (messages === null) {
+    // History is still loading: show a spinner, not the welcome screen —
+    // the empty state would flash misleadingly and, worse, leave the
+    // composer live so a send could be clobbered by the history load.
+    return (
+      <main className="flex flex-1 items-center justify-center px-4 py-24">
+        <Loader2 className="size-6 animate-spin text-zinc-400" aria-hidden />
+        <span className="sr-only" role="status">
+          Loading conversation…
+        </span>
+      </main>
+    );
+  }
+
+  const visible = messages;
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh_-_3.5rem_-_1px)] w-full max-w-3xl flex-col overflow-hidden px-4 pb-4 pt-6">
+    <main className="mx-auto flex h-full w-full max-w-3xl flex-col overflow-hidden px-4 pb-4 pt-6">
       <header className="mb-4 flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
@@ -557,7 +621,7 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
                     "Thinking…"
                   )}
                 </span>
-                <ChevronDown className={`size-3.5 shrink-0 text-zinc-400 transition-transform duration-200 ${liveThinkingOpen ? "rotate-180" : ""}`} />
+                <ChevronDown className={`size-3.5 shrink-0 text-zinc-400 motion-safe:transition-transform motion-safe:duration-200 ${liveThinkingOpen ? "rotate-180" : ""}`} />
               </button>
               {liveThinkingOpen && liveSteps.length > 1 && (
                 <div className="animate-in fade-in slide-in-from-top-1 duration-200 ease-out-soft mt-3">
@@ -577,13 +641,13 @@ function ConversationInner({ conversationId }: { conversationId: string }) {
         )}
       </div>
 
-      <div className="sticky bottom-0 mt-2 bg-gradient-to-t from-zinc-50 via-zinc-50 to-transparent pb-0 pt-2 dark:from-zinc-950 dark:via-zinc-950">
+      <div className="sticky bottom-0 mt-2 bg-gradient-to-t from-zinc-50 via-zinc-50 to-transparent pb-0 pt-2 dark:from-zinc-900 dark:via-zinc-900">
         {showJumpToLatest && (
-          <div className="absolute -top-11 left-1/2 z-10 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 duration-200">
+          <div role="status" className="absolute -top-11 left-1/2 z-10 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2 duration-200">
             <button
               type="button"
               onClick={jumpToLatest}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 shadow-lg transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800/50"
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-700 shadow-lg motion-safe:transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800/50"
             >
               Response ready
               <ArrowDown className="size-3.5" />
@@ -657,6 +721,27 @@ const AssistantMessage = memo(function AssistantMessage({
   const uniqueCitations = [
     ...new Map(citations.map((c) => [c.document_id, c])).values(),
   ];
+  const { error: toastError } = useToastHelpers();
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    []
+  );
+
+  const onCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(stripCitationMarkers(m.content));
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toastError("Copy failed", "Your browser blocked clipboard access.");
+    }
+  };
+
   return (
       <div className="space-y-1.5">
         {trail.length > 0 && (
@@ -666,13 +751,13 @@ const AssistantMessage = memo(function AssistantMessage({
               onClick={() =>
                 onToggleThinking(m.id)
               }
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200/70 px-2.5 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70"
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-200/70 px-2.5 py-1 text-[11px] text-zinc-500 motion-safe:transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70"
               aria-expanded={thinkingOpen}
             >
               <Sparkles className="size-3" />
               Response trail
               <ChevronDown
-                className={`size-3 transition-transform duration-200 ${thinkingOpen ? "rotate-180" : ""}`}
+                className={`size-3 motion-safe:transition-transform motion-safe:duration-200 ${thinkingOpen ? "rotate-180" : ""}`}
               />
             </button>
             {thinkingOpen && (
@@ -729,20 +814,30 @@ const AssistantMessage = memo(function AssistantMessage({
             </span>
           </div>
         )}
-        {uniqueCitations.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pl-1">
+        <div className="flex flex-wrap items-center gap-1.5 pl-1">
+          <button
+            type="button"
+            onClick={onCopy}
+            aria-label={copied ? "Copied" : "Copy answer"}
+            title={copied ? "Copied" : "Copy answer"}
+            className="flex cursor-pointer items-center gap-1 rounded-full border border-zinc-200/80 px-2 py-0.5 text-[10px] text-zinc-500 motion-safe:transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70"
+          >
+            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+            {copied ? "Copied" : "Copy"}
+          </button>
+          {uniqueCitations.length > 0 && (
             <button
               type="button"
               onClick={() =>
                 onOpenSources({ title: "Citations", citations })
               }
-              className="flex cursor-pointer items-center gap-1 rounded-full border border-zinc-200/80 px-2 py-0.5 text-[10px] text-zinc-500 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70"
+              className="flex cursor-pointer items-center gap-1 rounded-full border border-zinc-200/80 px-2 py-0.5 text-[10px] text-zinc-500 motion-safe:transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800/70"
             >
               <FileText className="size-3" />
               Citations ({uniqueCitations.length})
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
   );
 });
@@ -825,7 +920,7 @@ function DocumentFilter({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onToggle(d.documentId)}
-                className={`flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                className={`flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs motion-safe:transition-colors ${
                   active
                     ? "border-zinc-950 bg-zinc-950 text-zinc-50 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950"
                     : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700/50 dark:text-zinc-400 dark:hover:bg-zinc-800/50"

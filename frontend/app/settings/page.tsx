@@ -5,6 +5,13 @@ import { useRouter } from "next/navigation";
 import {
   Loader2, Plug, ToggleLeft, ToggleRight, Copy, Check, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from "@/components/ui/dialog";
 import { useAuthState } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
 import { useToastHelpers } from "@/components/ui/toast";
@@ -72,6 +79,10 @@ export default function SettingsPage() {
   // True only after a successful load: guards Save so a failed first
   // load can never submit {config: null} over the stored config.
   const [loadedOk, setLoadedOk] = useState(false);
+  // True when the server has a stored (non-null) config — clearing it is
+  // destructive and needs an explicit confirmation.
+  const [hadConfig, setHadConfig] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toolCalling, setToolCalling] = useState(true);
@@ -87,6 +98,7 @@ export default function SettingsPage() {
     return apiFetch<McpSettings>("/user/mcp/config")
       .then((res) => {
         setText(pretty(res.config));
+        setHadConfig(Boolean(res.config));
         setLoadedOk(true);
         setError(null);
         setToolCalling(res.tool_calling ?? true);
@@ -102,6 +114,11 @@ export default function SettingsPage() {
   }, [load]);
 
   const save = async () => {
+    // Clearing a stored configuration is destructive — confirm first.
+    if (!text.trim() && hadConfig) {
+      setConfirmClearOpen(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -111,6 +128,7 @@ export default function SettingsPage() {
         body: JSON.stringify(body),
       });
       setText(pretty(res.config));
+      setHadConfig(Boolean(res.config));
       setLoadedOk(true);
       setToolCalling(res.tool_calling ?? true);
       if (res.config && res.embeddings_synced === false) {
@@ -128,10 +146,30 @@ export default function SettingsPage() {
     }
   };
 
+  const confirmClear = async () => {
+    setConfirmClearOpen(false);
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await apiFetch<McpSettings>("/user/mcp/config", {
+        method: "PUT",
+        body: JSON.stringify({ config: null }),
+      });
+      setText("");
+      setHadConfig(false);
+      setLoadedOk(true);
+      setToolCalling(res.tool_calling ?? true);
+      success("Configuration removed", "All MCP servers were disconnected.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save MCP config");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const [togglingToolCalling, setTogglingToolCalling] = useState(false);
   const toggleToolCalling = async (next: boolean) => {
     setTogglingToolCalling(true);
-    setError(null);
     try {
       const res = await apiFetch<McpSettings>("/user/mcp/tool-calling", {
         method: "PUT",
@@ -144,9 +182,9 @@ export default function SettingsPage() {
           : "Tool calling disabled — fast pipeline answers.",
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to update tool calling";
-      setError(message);
-      toastError("Failed to update tool calling", message);
+      // Toast only: the inline error slot belongs to the config section,
+      // and a toggle failure is not a config problem.
+      toastError("Failed to update tool calling", err instanceof Error ? err.message : "Unknown error");
     } finally {
       setTogglingToolCalling(false);
     }
@@ -192,9 +230,9 @@ export default function SettingsPage() {
         </p>
         <button
           onClick={() => toggleToolCalling(!toolCalling)}
-          disabled={togglingToolCalling}
+          disabled={togglingToolCalling || saving}
           aria-pressed={toolCalling}
-          className={`mt-3 flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed ${
+          className={`mt-3 flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium motion-safe:transition-colors disabled:cursor-not-allowed ${
             toolCalling
               ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-400"
               : "border-zinc-200 bg-zinc-50 text-zinc-500 hover:bg-zinc-100 dark:border-zinc-700/60 dark:hover:bg-zinc-800 dark:bg-zinc-800/50"
@@ -248,7 +286,7 @@ export default function SettingsPage() {
                   toastError("Could not copy sample", "Copy the sample from the placeholder text instead.");
                 }
               }}
-              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200/70 dark:focus-visible:ring-zinc-300/30"
+              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-500 motion-safe:transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200/70 dark:focus-visible:ring-zinc-300/30"
             >
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? "Copied" : "Copy sample"}
@@ -257,13 +295,17 @@ export default function SettingsPage() {
           <textarea
             id="mcp-config"
             aria-describedby={(clientError || error) ? "mcp-config-error" : undefined}
-            aria-invalid={!!clientError}
+            aria-invalid={!!clientError || !!error}
             value={text}
             onChange={(e) => setText(e.target.value)}
             spellCheck={false}
             rows={12}
             placeholder={SAMPLE_CONFIG}
-            className="w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/50 p-3.5 font-mono text-xs leading-relaxed outline-none transition-colors focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-950/40 dark:focus:border-zinc-500"
+            // Read-only while a load/reset round-trip runs: its response
+            // replaces the text, so anything typed mid-flight would be
+            // silently discarded.
+            disabled={loading || saving}
+            className="w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50/50 p-3.5 font-mono text-xs leading-relaxed outline-none motion-safe:transition-colors focus:border-zinc-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950/40 dark:focus:border-zinc-500"
           />
           {(clientError || error) && (
             <p
@@ -286,12 +328,12 @@ export default function SettingsPage() {
                   setLoading(true);
                   void load();
                 }}
-                disabled={saving || loading}
+                disabled={saving || loading || togglingToolCalling}
                 className="cursor-pointer disabled:cursor-not-allowed"
               >
                 Reset
               </Button>
-              <Button onClick={save} disabled={saving || loading || !loadedOk || !!clientError} className="cursor-pointer disabled:cursor-not-allowed">
+              <Button onClick={save} disabled={saving || loading || togglingToolCalling || !loadedOk || !!clientError} className="cursor-pointer disabled:cursor-not-allowed">
                 {saving && <Loader2 className="size-4 animate-spin" />}
                 {saving ? "Saving…" : "Save configuration"}
               </Button>
@@ -300,6 +342,25 @@ export default function SettingsPage() {
         </div>
       </section>
       )}
+
+      <Dialog open={confirmClearOpen} onOpenChange={(o) => !o && setConfirmClearOpen(false)}>
+        <DialogHeader>
+          <DialogTitle>Remove all MCP servers?</DialogTitle>
+          <DialogDescription>
+            Saving an empty configuration disconnects every configured server.
+            This cannot be undone — you would need to re-enter the config.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogClose onClose={() => setConfirmClearOpen(false)} />
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setConfirmClearOpen(false)} className="cursor-pointer">
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={confirmClear} className="cursor-pointer">
+            Remove configuration
+          </Button>
+        </div>
+      </Dialog>
 
     </main>
   );

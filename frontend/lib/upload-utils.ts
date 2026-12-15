@@ -2,16 +2,22 @@
  *  not pull the sha256 implementation into the initial bundle. */
 
 export function createUploadKeyTracker() {
-  let current: { name: string; size: number; key: string } | null = null;
+  // Memoized per file (name + size), NOT a single slot: a batch upload
+  // that partially fails must reuse the original idempotency key for
+  // each already-succeeded file on retry, or the backend registers the
+  // same bytes again as brand-new documents/versions.
+  let keys = new Map<string, string>();
   return {
     keyFor(file: File): string {
-      if (current && current.name === file.name && current.size === file.size) return current.key;
+      const id = `${file.name}:${file.size}`;
+      const existing = keys.get(id);
+      if (existing) return existing;
       const key = crypto.randomUUID();
-      current = { name: file.name, size: file.size, key };
+      keys.set(id, key);
       return key;
     },
     reset() {
-      current = null;
+      keys = new Map();
     },
   };
 }

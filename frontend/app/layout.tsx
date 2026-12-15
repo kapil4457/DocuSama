@@ -45,11 +45,13 @@ export const viewport: Viewport = {
 };
 
 // Runs before first paint: mirrors the stored preference (light | dark |
-// system; system/default when unset) into the `.dark` class on <html> so
-// the first paint is already themed — no flash of the wrong mode — and
-// keeps it in sync when the OS preference changes. Kept inline so it
-// executes before hydration.
-const themeInitScript = `(function(){try{var stored=localStorage.getItem("docusama.theme");var mq=window.matchMedia("(prefers-color-scheme: dark)");function apply(){var dark=stored==="dark"||((!stored||stored==="system")&&mq.matches);document.documentElement.classList.toggle("dark",dark);}apply();if(mq.addEventListener){mq.addEventListener("change",apply);}}catch(e){}})();`;
+// system; system/default when unset — written by components/theme-toggle)
+// into the `.dark` class on <html> so the first paint is already themed —
+// no flash of the wrong mode — and keeps it in sync when the OS preference
+// changes. `apply` re-reads storage on every run so a preference changed
+// mid-session (theme toggle) is honored by the OS-change listener too.
+// Kept inline so it executes before hydration.
+const themeInitScript = `(function(){try{var mq=window.matchMedia("(prefers-color-scheme: dark)");function apply(){var stored=null;try{stored=localStorage.getItem("docusama.theme");}catch(e){}var dark=stored==="dark"||((!stored||stored==="system")&&mq.matches);document.documentElement.classList.toggle("dark",dark);}apply();if(mq.addEventListener){mq.addEventListener("change",apply);}}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

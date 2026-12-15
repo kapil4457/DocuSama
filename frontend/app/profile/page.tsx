@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Loader2, UserRound } from "lucide-react";
@@ -49,21 +49,37 @@ export default function ProfilePage() {
   }, [range]);
 
   const userId = user?.userId;
+  // Ordering guard: a slow response for an older range must not overwrite
+  // a newer one's data (which would render old numbers under the new label).
+  const loadSeqRef = useRef(0);
   const load = useCallback(() => {
     if (!userId || !range) return Promise.resolve();
+    const seq = ++loadSeqRef.current;
+    // The spinner for a range change is switched on by the RangeFilter's
+    // onChange handler (sync setState is not allowed inside effects).
     return fetchMyConsumption(range)
       .then((res) => {
+        if (seq !== loadSeqRef.current) return;
         setData(res);
         setError(null);
       })
       .catch((err) => {
+        if (seq !== loadSeqRef.current) return;
         setError(err instanceof Error ? err.message : "Failed to load your stats");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (seq === loadSeqRef.current) setLoading(false);
+      });
   }, [userId, range]);
 
   useEffect(() => {
-    load();
+    void load();
+  }, [load]);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setLoading(true);
+    void load();
   }, [load]);
 
   if (!ready || !user) {
@@ -80,7 +96,7 @@ export default function ProfilePage() {
     .map((p) => p[0])
     .slice(0, 2)
     .join("")
-    .toUpperCase();
+    .toUpperCase() || "?";
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10">
@@ -110,6 +126,9 @@ export default function ProfilePage() {
             onChange={(r, label) => {
               setRange(r);
               setPresetLabel(label);
+              // Switch the spinner on until the new range's totals land
+              // (the heading already shows the new label immediately).
+              setLoading(true);
             }}
           />
         )}
@@ -118,7 +137,7 @@ export default function ProfilePage() {
       <p className="mt-8 mb-4 text-sm font-medium text-zinc-700 dark:text-zinc-300">
         Your AI consumption · <span className="text-zinc-500">{presetLabel}</span>
       </p>
-      <ConsumptionPanel data={data} loading={loading} error={error} />
+      <ConsumptionPanel data={data} loading={loading} error={error} onRetry={retry} />
 
       <AiCreditsCard />
     </main>

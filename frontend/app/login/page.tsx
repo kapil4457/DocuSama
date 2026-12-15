@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { setUser, useAuthState, type AuthUser } from "@/lib/auth";
-import { API_BASE } from "@/lib/config";
+import { apiFetch } from "@/lib/api";
 
 /** Internal post-login destination from ?next= (open-redirect safe). */
 function safeNextPath(): string {
@@ -45,20 +45,21 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const data = await fetch(`${API_BASE}/user/login`, {
+      // apiFetch (not a raw fetch): same 30s timeout, structured error
+      // parsing, and 429 rate-limit banner as every other call — a raw
+      // fetch could hang the disabled form forever on a stalled network.
+      const data = await apiFetch<{
+        userId: string;
+        name: string;
+        email: string;
+        organizationId: string | null;
+        role: AuthUser["role"];
+        accessToken: string;
+        refreshToken: string;
+        passwordChangeRequired?: boolean;
+      }>("/user/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
-      }).then(async (res) => {
-        const body = await res.json().catch(() => null);
-        if (!res.ok) {
-          throw new Error(
-            typeof body?.detail === "string"
-              ? body.detail
-              : `Login failed (${res.status})`
-          );
-        }
-        return body;
       });
 
       const user: AuthUser = {

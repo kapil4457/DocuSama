@@ -13,6 +13,7 @@ import {
   Trash2,
   ShieldAlert,
   Info,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -134,7 +135,7 @@ function hasErrorDetail(status: DocVersion["status"]) {
  * `isOrgAdminInScope`: for global docs = user is org_admin; for workspace docs =
  * user is org admin/super admin AND member of that workspace, or the workspace owner.
  */
-export function canDownloadVersion(
+function canDownloadVersion(
   status: DocVersion["status"],
   uploadedById: string | null | undefined,
   currentUserId: string | undefined,
@@ -270,7 +271,7 @@ function DeleteDialog({
       </DialogHeader>
       <DialogClose onClose={onClose} />
       <div className="space-y-4">
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" onClick={remove} disabled={deleting}>
@@ -335,7 +336,7 @@ function DeleteVersionDialog({
       </DialogHeader>
       <DialogClose onClose={onClose} />
       <div className="space-y-4">
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" onClick={remove} disabled={deleting}>
@@ -382,7 +383,7 @@ function DownloadButton({ documentId, versionId, disabled }: {
     <Button
       variant="ghost"
       size="icon"
-      className="size-7 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+      className="size-8 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
       aria-label="Download this version"
       disabled={disabled || downloading}
       onClick={handleDownload}
@@ -541,7 +542,7 @@ function GlobalUploadDialog({
       <div className="space-y-4">
         <label
           className={`
-            flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-zinc-950/30 focus-within:border-zinc-400 dark:focus-within:ring-zinc-300/30 dark:focus-within:border-zinc-500
+            flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center motion-safe:transition-colors focus-within:ring-2 focus-within:ring-zinc-950/30 focus-within:border-zinc-400 dark:focus-within:ring-zinc-300/30 dark:focus-within:border-zinc-500
             ${
               items.length > 0
                 ? "border-zinc-950/20 bg-zinc-50 dark:border-zinc-100/20 dark:bg-zinc-800/50"
@@ -553,7 +554,7 @@ function GlobalUploadDialog({
             type="file"
             multiple
             className="sr-only"
-            accept=".pdf,.docx,.txt,.md,.png,.html,.csv,.xlsx,.pptx"
+            accept={ACCEPTED_EXTENSIONS.map((e) => `.${e}`).join(",")}
             onChange={(e) =>
               setItems(
                 Array.from(e.target.files ?? []).map((f) => ({
@@ -601,10 +602,21 @@ function GlobalUploadDialog({
                   <FileText className="size-3.5 shrink-0 text-zinc-400" />
                   <span className="min-w-0 truncate">{item.file.name}</span>
                 </span>
-                <span className="shrink-0 text-[11px] text-zinc-400">
-                  {item.file.size > 1024 * 1024
-                    ? `${(item.file.size / (1024 * 1024)).toFixed(1)} MB`
-                    : `${Math.max(1, Math.round(item.file.size / 1024))} KB`}
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-[11px] text-zinc-400">
+                    {item.file.size > 1024 * 1024
+                      ? `${(item.file.size / (1024 * 1024)).toFixed(1)} MB`
+                      : `${Math.max(1, Math.round(item.file.size / 1024))} KB`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.file.name}`}
+                    disabled={uploading}
+                    onClick={() => setItems((prev) => prev.filter((_, j) => j !== index))}
+                    className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 motion-safe:transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/40 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
+                  >
+                    <X className="size-4" />
+                  </button>
                 </span>
               </div>
               <div className="space-y-1.5">
@@ -622,7 +634,7 @@ function GlobalUploadDialog({
                   id={`global-doc-version-${index}`}
                   value={item.versionOf}
                   onChange={(e) => setVersionTarget(index, e.target.value)}
-                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer"
+                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer"
                 >
                   <option value="new">New document</option>
                   {existingDocs
@@ -649,7 +661,7 @@ function GlobalUploadDialog({
         </div>
 
         {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
         )}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" disabled={uploading} onClick={onClose} className="cursor-pointer disabled:cursor-not-allowed">
@@ -755,9 +767,7 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                 <th scope="col" className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Versions</th>
               )}
               <th scope="col" className="px-4 py-3 text-left font-medium text-zinc-700 dark:text-zinc-300">Created</th>
-              {isAdmin && (
-                <th scope="col" className="px-4 py-3 text-right font-medium text-zinc-700 dark:text-zinc-300 w-32">Actions</th>
-              )}
+              <th scope="col" className="px-4 py-3 text-right font-medium text-zinc-700 dark:text-zinc-300 w-32">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -767,16 +777,15 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                   <Loader2 className="size-6 animate-spin mx-auto text-zinc-400" />
                 </td>
               </tr>
-            ) : docs.length === 0 ? (
+            ) : !error && docs.length === 0 ? (
               <tr>
                 <td colSpan={isAdmin ? 4 : 3} className="px-4 py-10 text-center text-zinc-500">
                   No global documents available yet.
                 </td>
               </tr>
-            ) : (
+            ) : !error ? (
               docs.map((doc) => (
-                <React.Fragment key={doc.documentId}>
-                  <tr className="hover:bg-zinc-50/50 transition-colors dark:hover:bg-zinc-800/50">
+                <React.Fragment key={doc.documentId}>                  <tr className="hover:bg-zinc-50/50 motion-safe:transition-colors dark:hover:bg-zinc-800/50">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-zinc-950/5 text-zinc-600 dark:bg-white/10 dark:text-zinc-400">
@@ -802,28 +811,42 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                           }}
                         >
                           {doc.versionCount} version{doc.versionCount !== 1 ? "s" : ""}
-                          <ChevronDown className={`size-3.5 ml-1 transition-transform ${expandedId === doc.documentId ? "rotate-180" : ""}`} />
+                          <ChevronDown className={`size-3.5 ml-1 motion-safe:transition-transform ${expandedId === doc.documentId ? "rotate-180" : ""}`} />
                         </Button>
                       </td>
                     )}
                     <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">
                       {new Date(doc.createdAt).toLocaleDateString()}
                     </td>
-                    {isAdmin && (
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        {isAdmin ? (
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="size-7 text-zinc-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                            className="size-8 text-zinc-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
                             onClick={() => setConfirmDocId(doc.documentId)}
                             aria-label={`Delete ${doc.name}`}
                           >
                             <Trash2 className="size-4" />
                           </Button>
-                        </div>
-                      </td>
-                    )}
+                        ) : (
+                          // Viewers may download the latest AVAILABLE version
+                          // (the backend sends exactly that one).
+                          (() => {
+                            const latestAvailable = doc.versions.find(
+                              (v) => v.status === "available"
+                            );
+                            return latestAvailable ? (
+                              <DownloadButton
+                                documentId={doc.documentId}
+                                versionId={latestAvailable.versionId}
+                              />
+                            ) : null;
+                          })()
+                        )}
+                      </div>
+                    </td>
                   </tr>
                   {isAdmin && expandedId === doc.documentId && (
                     <tr className="border-b border-zinc-100 dark:border-zinc-800/50 animate-in rise-in-sm duration-300 ease-out-soft">
@@ -863,7 +886,7 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="size-7 text-red-400 hover:text-red-600 dark:hover:text-red-300 cursor-pointer"
+                                    className="size-8 text-red-400 hover:text-red-600 dark:hover:text-red-300 cursor-pointer"
                                     onClick={() => setDetailVersion({ v, docName: doc.name })}
                                     aria-label="Security check details"
                                   >
@@ -873,7 +896,7 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="size-7 cursor-pointer text-zinc-400 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
+                                  className="size-8 cursor-pointer text-zinc-400 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
                                   onClick={() => setConfirmVersion({ documentId: doc.documentId, versionId: v.versionId })}
                                   aria-label="Delete this version"
                                 >
@@ -893,7 +916,7 @@ function GlobalDocumentsPanel({ isAdmin, currentUserId }: { isAdmin: boolean; cu
                   )}
                 </React.Fragment>
               ))
-            )}
+            ) : null}
           </tbody>
         </table>
         </div>

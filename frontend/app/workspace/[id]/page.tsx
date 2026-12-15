@@ -118,8 +118,12 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
   const loadConversations = useCallback(() => {
     listConversations(id)
       .then((res) => setConversations(res.conversations))
-      .catch(() => setConversations([]));
-  }, [id]);
+      .catch(() => {
+        // A failed listing must not masquerade as "No conversations yet".
+        setConversations([]);
+        toastError("Failed to load conversations", "Please try again.");
+      });
+  }, [id, toastError]);
 
   useEffect(() => {
     if (!ready || !userId) return;
@@ -127,13 +131,20 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
   }, [loadConversations, ready, userId]);
 
   // Document count is visible from the start — fetched independently of the
-  // Documents panel (which only loads its full list once opened).
+  // Documents panel (which only loads its full list once opened). Also
+  // re-called after uploads so the header count stays fresh.
+  const loadDocCount = useCallback(
+    () =>
+      apiFetch<{ total: number }>(`/document/list?workspaceId=${encodeURIComponent(id)}&page=1&pageSize=1`)
+        .then((res) => setDocCount(res.total))
+        .catch(() => setDocCount(null)),
+    [id]
+  );
+
   useEffect(() => {
     if (!ready || !userId) return;
-    apiFetch<{ total: number }>(`/document/list?workspaceId=${encodeURIComponent(id)}&page=1&pageSize=1`)
-      .then((res) => setDocCount(res.total))
-      .catch(() => setDocCount(null));
-  }, [id, workspace?.id, ready, userId]);
+    loadDocCount();
+  }, [loadDocCount, ready, userId]);
 
   const startConversation = async () => {
     if (creatingConversation) return;
@@ -261,7 +272,7 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
           <ul className="space-y-2">
             {conversations.map((c) => (
               <li key={c.id}>
-                <div className="flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:hover:bg-zinc-800/50">
+                <div className="flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 motion-safe:transition-colors hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700/60 dark:bg-zinc-800 dark:hover:bg-zinc-800/50">
                   <Link
                     href={`/chat/${encodeURIComponent(c.id)}`}
                     className="flex min-w-0 flex-1 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
@@ -280,7 +291,7 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
                     type="button"
                     aria-label={`Delete conversation ${c.title}`}
                     onClick={() => setDeleteTarget(c)}
-                    className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-red-950/40 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
+                    className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-400 motion-safe:transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-red-950/40 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
                   >
                     <Trash2 className="size-4" />
                   </button>
@@ -309,14 +320,17 @@ function WorkspaceInner({ params }: { params: Promise<{ id: string }> }) {
         }}
       />
       <ShareDialog key={shareOpen ? "share-open" : "share-closed"} open={shareOpen} workspaceId={workspace.id} canManage={canManage} onClose={() => setShareOpen(false)} />
-      <DeleteDialog open={deleteOpen} workspaceId={workspace.id} name={workspace.name} onClose={() => setDeleteOpen(false)} />
+      <DeleteDialog key={deleteOpen ? "delete-open" : "delete-closed"} open={deleteOpen} workspaceId={workspace.id} name={workspace.name} onClose={() => setDeleteOpen(false)} />
       <UploadDialog
         key={uploadOpen ? "upload-open" : "upload-closed"}
         open={uploadOpen}
         workspaceId={workspace.id}
         workspaceName={workspace.name}
         onClose={() => setUploadOpen(false)}
-        onUploaded={() => loadWorkspace()}
+        onUploaded={() => {
+          loadWorkspace();
+          void loadDocCount();
+        }}
       />
       <DocumentsPanel
         key={docsOpen ? "docs-open" : "docs-closed"}
@@ -347,6 +361,23 @@ function WorkspaceMenu({
   onRename: () => void;
   onDelete: () => void;
 }) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    // The portal sits at the end of <body>: without moving focus, a
+    // keyboard user Tabs through the entire page before reaching the
+    // menu. Land on the first item, and restore the trigger on close.
+    restoreFocusRef.current = document.activeElement as HTMLElement | null;
+    menuRef.current
+      ?.querySelector<HTMLElement>("[role='menuitem']")
+      ?.focus();
+    return () => {
+      const target = restoreFocusRef.current;
+      if (target && document.contains(target)) target.focus();
+    };
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -362,13 +393,31 @@ function WorkspaceMenu({
     };
   }, [onClose]);
 
+  const onMenuKeyDown = (e: React.KeyboardEvent) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? []
+    );
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    let next = current;
+    if (e.key === "ArrowDown") next = current < 0 ? 0 : Math.min(current + 1, items.length - 1);
+    else if (e.key === "ArrowUp") next = current < 0 ? items.length - 1 : Math.max(current - 1, 0);
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    e.preventDefault();
+    items[next]?.focus();
+  };
+
   if (typeof document === "undefined") return null;
   return createPortal(
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
+        ref={menuRef}
         role="menu"
         aria-label="Workspace options"
+        onKeyDown={onMenuKeyDown}
         className="fixed z-50 w-48 rounded-xl border border-zinc-200/80 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-800 origin-top-right animate-in drop-in duration-200 ease-out-soft"
         style={{ top: pos.top, left: pos.left }}
       >
@@ -379,7 +428,7 @@ function WorkspaceMenu({
             onClose();
             onShare();
           }}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
+          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 motion-safe:transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
         >
           <Users className="size-4 text-zinc-400" />
           Members
@@ -393,7 +442,7 @@ function WorkspaceMenu({
                 onClose();
                 onRename();
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 motion-safe:transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
             >
               <Pencil className="size-4 text-zinc-400" />
               Rename
@@ -405,7 +454,7 @@ function WorkspaceMenu({
                 onClose();
                 onDelete();
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 motion-safe:transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
             >
               <Trash2 className="size-4" />
               Delete workspace
@@ -592,7 +641,7 @@ function ShareDialog({
         ) : (
           <ul className="max-h-64 space-y-1 overflow-y-auto">
             {members.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-zinc-50/50 transition-colors dark:hover:bg-zinc-800/50">
+              <li key={m.id} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-zinc-50/50 motion-safe:transition-colors dark:hover:bg-zinc-800/50">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-950/5 text-[11px] font-semibold text-zinc-600 dark:bg-white/10 dark:text-zinc-400">
                   {m.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
                 </span>
@@ -688,7 +737,7 @@ function DeleteDialog({
       </DialogHeader>
       <DialogClose onClose={onClose} />
       <div className="space-y-4">
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" onClick={remove} disabled={deleting}>
@@ -741,7 +790,7 @@ function DeleteConversationModal({
       </DialogHeader>
       <DialogClose onClose={onClose} />
       <div className="space-y-4">
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
@@ -905,7 +954,7 @@ function UploadDialog({
       <DialogClose onClose={() => { if (!uploading) onClose(); }} />
       <div className="space-y-4">
         <label
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-zinc-950/30 focus-within:border-zinc-400 dark:focus-within:ring-zinc-300/30 dark:focus-within:border-zinc-500 ${
+          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center motion-safe:transition-colors focus-within:ring-2 focus-within:ring-zinc-950/30 focus-within:border-zinc-400 dark:focus-within:ring-zinc-300/30 dark:focus-within:border-zinc-500 ${
             items.length > 0
               ? "border-zinc-950/20 bg-zinc-50 dark:border-zinc-100/20 dark:bg-zinc-800/50"
               : "border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:border-zinc-600/40 dark:hover:bg-zinc-800/50"
@@ -915,7 +964,7 @@ function UploadDialog({
             type="file"
             multiple
             className="sr-only"
-            accept=".pdf,.docx,.txt,.md,.png,.html,.csv,.xlsx,.pptx"
+            accept={ACCEPTED_EXTENSIONS.map((e) => `.${e}`).join(",")}
             onChange={(e) =>
               setItems(
                 Array.from(e.target.files ?? []).map((f) => ({
@@ -960,10 +1009,21 @@ function UploadDialog({
                   <FileText className="size-3.5 shrink-0 text-zinc-400" />
                   <span className="min-w-0 truncate">{item.file.name}</span>
                 </span>
-                <span className="shrink-0 text-[11px] text-zinc-400">
-                  {item.file.size > 1024 * 1024
-                    ? `${(item.file.size / (1024 * 1024)).toFixed(1)} MB`
-                    : `${Math.max(1, Math.round(item.file.size / 1024))} KB`}
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-[11px] text-zinc-400">
+                    {item.file.size > 1024 * 1024
+                      ? `${(item.file.size / (1024 * 1024)).toFixed(1)} MB`
+                      : `${Math.max(1, Math.round(item.file.size / 1024))} KB`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.file.name}`}
+                    disabled={uploading}
+                    onClick={() => setItems((prev) => prev.filter((_, j) => j !== index))}
+                    className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 motion-safe:transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/40 dark:hover:text-red-400 dark:focus-visible:ring-zinc-300/30"
+                  >
+                    <X className="size-4" />
+                  </button>
                 </span>
               </div>
               <div className="space-y-1.5">
@@ -981,7 +1041,7 @@ function UploadDialog({
                   id={`ws-doc-version-${index}`}
                   value={item.versionOf}
                   onChange={(e) => setVersionTarget(index, e.target.value)}
-                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer"
+                  className="flex h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/15 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-50 cursor-pointer"
                 >
                   <option value="new">New document</option>
                   {existingDocs
@@ -1075,7 +1135,7 @@ function FailureDetailDialog({
           Security check details
         </DialogTitle>
         <DialogDescription>
-          Version {versionId.slice(0, 8)}
+          Version {versionId.slice(0, 8)} · {status.replace(/_/g, " ")}
         </DialogDescription>
       </DialogHeader>
       <DialogClose onClose={onClose} />
@@ -1177,6 +1237,7 @@ function DocumentsPanel({
   const deletingRef = useRef(false);
   const [downloadingVersionId, setDownloadingVersionId] = useState<string | null>(null);
   const [detailVersion, setDetailVersion] = useState<DocVersion | null>(null);
+  const { error: toastError } = useToastHelpers();
   const PAGE_SIZE = 8;
 
   const load = useCallback(
@@ -1285,7 +1346,9 @@ function DocumentsPanel({
       anchor.click();
       anchor.remove();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to start download");
+      // Toast, not the panel error slot: one failed download must not
+      // replace the whole documents table.
+      toastError("Download failed", err instanceof Error ? err.message : "Failed to start download");
     } finally {
       setDownloadingVersionId(null);
     }
@@ -1309,7 +1372,21 @@ function DocumentsPanel({
               <Loader2 className="size-6 animate-spin text-zinc-400" />
             </div>
           ) : error ? (
-            <p className="py-8 text-center text-sm text-red-600 dark:text-red-400">{error}</p>
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="cursor-pointer"
+                onClick={() => {
+                  setError(null);
+                  setLoading(true);
+                  void load(1);
+                }}
+              >
+                Try again
+              </Button>
+            </div>
           ) : docs.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-14 text-center">
               <FileText className="size-8 text-zinc-300 dark:text-zinc-600" />
@@ -1458,7 +1535,7 @@ function DocumentRow({
   return (
     <>
       <tr
-        className={`border-b border-zinc-100 cursor-pointer transition-colors hover:bg-zinc-50/70 dark:border-zinc-800/50 dark:hover:bg-zinc-800/30 ${expanded ? "bg-zinc-50/70 dark:bg-zinc-800/50" : ""}`}
+        className={`border-b border-zinc-100 cursor-pointer motion-safe:transition-colors hover:bg-zinc-50/70 dark:border-zinc-800/50 dark:hover:bg-zinc-800/30 ${expanded ? "bg-zinc-50/70 dark:bg-zinc-800/50" : ""}`}
         onClick={onToggle}
       >
         <td className="px-3 py-3">
@@ -1471,9 +1548,9 @@ function DocumentRow({
               }}
               aria-expanded={expanded}
               aria-label={`${expanded ? "Collapse" : "Expand"} ${doc.name} versions`}
-              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 dark:focus-visible:ring-zinc-300/30"
+              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-400 motion-safe:transition-colors hover:bg-zinc-100 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 dark:focus-visible:ring-zinc-300/30"
             >
-              <ChevronDown className={`size-4 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+              <ChevronDown className={`size-4 motion-safe:transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
             </button>
             <FileText className="size-4 shrink-0 text-zinc-400" />
             <div className="min-w-0">
@@ -1584,7 +1661,7 @@ function DocumentRow({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-7 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+                        className="size-8 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
                         aria-label="Download this version"
                         disabled={downloadingVersionId === v.versionId}
                         onClick={() => onDownloadVersion(v.versionId, doc.name)}
@@ -1598,7 +1675,7 @@ function DocumentRow({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-7 text-red-400 hover:text-red-600 dark:hover:text-red-300 cursor-pointer"
+                        className="size-8 text-red-400 hover:text-red-600 dark:hover:text-red-300 cursor-pointer"
                         aria-label="Security check details"
                         onClick={() => onShowDetail(v)}
                       >
@@ -1617,7 +1694,7 @@ function DocumentRow({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-7 text-zinc-300 hover:text-red-600 dark:text-zinc-600 dark:hover:text-red-400 cursor-pointer"
+                        className="size-8 text-zinc-300 hover:text-red-600 dark:text-zinc-600 dark:hover:text-red-400 cursor-pointer"
                         aria-label="Delete this version"
                         onClick={() => onConfirmVersionDelete(v.versionId)}
                       >

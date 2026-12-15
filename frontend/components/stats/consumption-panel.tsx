@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { Consumption, OrgConsumption, WorkspaceUsage } from "@/lib/consumption";
 import { formatLatency, formatTokens } from "@/lib/consumption";
+import { Button } from "@/components/ui/button";
 
 function StatCard({
   icon,
@@ -164,12 +165,15 @@ export function ConsumptionPanel({
   error,
   showWorkspaceSplit = false,
   compact = false,
+  onRetry,
 }: {
   data: Consumption | OrgConsumption | null;
   loading?: boolean;
   error?: string | null;
   showWorkspaceSplit?: boolean;
   compact?: boolean;
+  /** When provided, load errors render with a retry affordance. */
+  onRetry?: () => void;
 }) {
   if (loading) {
     return (
@@ -180,9 +184,16 @@ export function ConsumptionPanel({
   }
   if (error) {
     return (
-      <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
-        {error}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 px-3 py-2 dark:bg-red-950/40">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {error}
+        </p>
+        {onRetry && (
+          <Button variant="outline" size="sm" className="cursor-pointer" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </div>
     );
   }
   if (!data) return null;

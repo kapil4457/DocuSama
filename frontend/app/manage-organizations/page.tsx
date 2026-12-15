@@ -54,30 +54,46 @@ export default function ManageOrganizationsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    const t = setTimeout(() => {
+      setDebouncedSearch(search);
+      // Feedback for the handler-less committed-search load. Inside the
+      // timeout callback it is asynchronous, satisfying
+      // react-hooks/set-state-in-effect. On mount loading is already true.
+      setLoading(true);
+    }, 300);
     return () => clearTimeout(t);
   }, [search]);
 
+  // Ordering guard: a slow response for an older search/page must never
+  // overwrite a newer one's rows.
+  const loadSeqRef = useRef(0);
   const load = useCallback(
     (p: number, q: string) => {
+      const seq = ++loadSeqRef.current;
       const suffix = q.trim() ? `&search=${encodeURIComponent(q.trim())}` : "";
       return apiFetch<PagedOrganizations>(`/organization/list?page=${p}&pageSize=${PAGE_SIZE}${suffix}`)
         .then((res) => {
+          if (seq !== loadSeqRef.current) return;
           setData(res);
           setError(null);
         })
         .catch((err) => {
+          if (seq !== loadSeqRef.current) return;
           setError(err instanceof Error ? err.message : "Failed to load organizations");
           setData(null);
         })
-        .finally(() => setLoading(false));
+        .finally(() => {
+          if (seq === loadSeqRef.current) setLoading(false);
+        });
     },
     []
   );
 
+  const isSuperAdmin = user?.role === "super_admin";
+
   useEffect(() => {
-    if (user?.role === "super_admin") load(page, debouncedSearch);
-  }, [user, page, debouncedSearch, load]);
+    if (isSuperAdmin) void load(page, debouncedSearch);
+  }, [isSuperAdmin, page, debouncedSearch, load]);
 
   if (!user || user.role !== "super_admin") {
     return (
@@ -154,14 +170,14 @@ export default function ManageOrganizationsPage() {
               {data.total} {data.total === 1 ? "organization" : "organizations"}
             </p>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)} className="cursor-pointer disabled:cursor-not-allowed">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => { setLoading(true); setPage(page - 1); }} className="cursor-pointer disabled:cursor-not-allowed">
                 <ChevronLeft className="size-4" />
                 Prev
               </Button>
               <span className="px-2 text-sm tabular-nums text-zinc-600 dark:text-zinc-400">
                 {page} of {totalPages}
               </span>
-              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="cursor-pointer disabled:cursor-not-allowed">
+              <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => { setLoading(true); setPage(page + 1); }} className="cursor-pointer disabled:cursor-not-allowed">
                 Next
                 <ChevronRight className="size-4" />
               </Button>
@@ -254,7 +270,7 @@ function Table({
         {orgs.map((org) => (
           <tr
             key={org.id}
-            className="border-b border-zinc-100 transition-colors last:border-0 hover:bg-zinc-50/70 dark:border-zinc-800/50 dark:hover:bg-zinc-800/50"
+            className="border-b border-zinc-100 motion-safe:transition-colors last:border-0 hover:bg-zinc-50/70 dark:border-zinc-800/50 dark:hover:bg-zinc-800/50"
           >
             <td className="px-4 py-3.5">
               <p className="font-medium">{org.name}</p>
@@ -314,13 +330,48 @@ function OrgActionMenu({
   onResetCreds: (o: OrganizationRow) => void;
   onClose: () => void;
 }) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    // The portal sits at the end of <body>: move focus into the menu so
+    // keyboard users land on the items, not behind the overlay. The
+    // trigger (captured at mount) is restored on close.
+    restoreFocusRef.current = document.activeElement as HTMLElement | null;
+    menuRef.current
+      ?.querySelector<HTMLElement>("[role='menuitem']")
+      ?.focus();
+    return () => {
+      const target = restoreFocusRef.current;
+      if (target && document.contains(target)) target.focus();
+    };
+  }, []);
+
+  const onMenuKeyDown = (e: React.KeyboardEvent) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? []
+    );
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    let next = current;
+    if (e.key === "ArrowDown") next = current < 0 ? 0 : Math.min(current + 1, items.length - 1);
+    else if (e.key === "ArrowUp") next = current < 0 ? items.length - 1 : Math.max(current - 1, 0);
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    e.preventDefault();
+    items[next]?.focus();
+  };
+
   if (typeof document === "undefined") return null;
   return createPortal(
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
+        ref={menuRef}
         role="menu"
         aria-label={`Actions for ${org.name}`}
+        onKeyDown={onMenuKeyDown}
         className="fixed z-50 w-56 rounded-xl border border-zinc-200/80 bg-white p-1.5 text-left shadow-xl dark:border-zinc-700 dark:bg-zinc-800 origin-top-right animate-in drop-in duration-200 ease-out-soft"
         style={{ top: pos.top, left: pos.left }}
       >
@@ -337,7 +388,7 @@ function OrgActionMenu({
               onClose();
               action();
             }}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 motion-safe:transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/30 dark:focus-visible:ring-zinc-300/30"
           >
             <Icon className="size-4 text-zinc-400" />
             {label}

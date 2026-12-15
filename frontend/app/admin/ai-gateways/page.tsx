@@ -21,8 +21,8 @@ import {
   deleteGateway,
 } from "@/lib/ai-model-config";
 
-/** Platform super admin: manage AI gateways, their models/prices, and the
- * per-gateway task chains (primary + 2 fallbacks per task). */
+/** Platform super admin: manage AI gateways, their models/prices, and
+  *  each organization's task chains (primary + 2 fallbacks per task). */
 export default function AiGatewaysPage() {
   const { user, ready } = useAuthState();
   const router = useRouter();
@@ -37,8 +37,18 @@ export default function AiGatewaysPage() {
   const [orgs, setOrgs] = useState<{ id: string; name: string }[]>([]);
   const [selectedOrg, setSelectedOrg] = useState<string>("");
   const selectedOrgRef = useRef<string | null>(null);
-  const [orgChains, setOrgChains] = useState<TaskChainEntry[]>([]);
-  const [allModels, setAllModels] = useState<ModelCatalogEntry[]>([]);
+  // Chains keyed by org id: the picker can never render org A's rows under
+  // org B's name — a missing key just means "loading / not loaded yet".
+  const [chainsByOrg, setChainsByOrg] = useState<Record<string, TaskChainEntry[]>>({});
+  const [allModels, setAllModels] = useState<
+    (ModelCatalogEntry & { gatewayName?: string; gatewayKey?: string })[]
+  >([]);
+  // Ordering guard: a slow response for org A must never overwrite org B's
+  // chains after the picker has moved on.
+  const orgChainsSeqRef = useRef(0);
+  // One gateway-detail fetch at a time (rapid expand/collapse must not
+  // leave an out-of-order response displayed).
+  const detailInflightRef = useRef<Set<string>>(new Set());
 
   const isSuperAdmin = user?.role === "super_admin";
 
@@ -84,37 +94,48 @@ export default function AiGatewaysPage() {
   }, [isSuperAdmin, toastError]);
 
   const loadGatewayDetail = async (gatewayId: string) => {
-    setModels((prev) => ({ ...prev, [gatewayId]: prev[gatewayId] ?? [] as ModelCatalogEntry[] }));
+    if (detailInflightRef.current.has(gatewayId)) return;
+    detailInflightRef.current.add(gatewayId);
     try {
       const m = await fetchModels(gatewayId, true);
       setModels((prev) => ({ ...prev, [gatewayId]: m.models ?? [] }));
     } catch (e) {
       toastError("Failed to load gateway detail", e instanceof Error ? e.message : "Unknown error");
+    } finally {
+      detailInflightRef.current.delete(gatewayId);
     }
   };
 
   const loadOrgChains = useCallback(async (orgId: string) => {
     if (!orgId) return;
+    const seq = ++orgChainsSeqRef.current;
     try {
       const [t, gws] = await Promise.all([fetchOrgTaskChains(orgId), fetchGateways()]);
       const modelLists = await Promise.all(
         (gws.gateways ?? []).map((g) => fetchModels(g.id).then((r) =>
-          (r.models ?? []).map((m) => ({ ...m, gatewayName: g.displayName })))));
+          // gatewayName is the display label; gatewayKey is the registry
+          // name — the value org/global chain entries carry on the wire,
+          // so chain resolution can match by name OR id.
+          (r.models ?? []).map((m) => ({ ...m, gatewayName: g.displayName, gatewayKey: g.name })))));
+      if (seq !== orgChainsSeqRef.current) return; // a newer org load superseded this
       setAllModels(modelLists.flat());
-      setOrgChains(t.tasks ?? []);
+      setChainsByOrg((prev) => ({ ...prev, [orgId]: t.tasks ?? [] }));
     } catch (e) {
+      if (seq !== orgChainsSeqRef.current) return;
       toastError("Failed to load org config", e instanceof Error ? e.message : "Unknown error");
     }
   }, [toastError]);
 
   useEffect(() => {
     if (!isSuperAdmin || !selectedOrg) return;
-    let alive = true;
-    (async () => {
-      await loadOrgChains(selectedOrg);
-      if (!alive) return;
-    })();
-    return () => { alive = false; };
+    // Scheduled rather than called inline: the fetch and its state updates
+    // must not begin synchronously inside the effect body
+    // (react-hooks/set-state-in-effect). The timeout is cleared whenever
+    // the org changes, so only the latest selection ever loads.
+    // chainsByOrg is keyed by org, so the previous org's rows can never
+    // leak into the new selection — no synchronous state clear needed.
+    const t = setTimeout(() => void loadOrgChains(selectedOrg), 0);
+    return () => clearTimeout(t);
   }, [isSuperAdmin, selectedOrg, loadOrgChains]);
 
   const toggleGateway = (gatewayId: string) => {
@@ -136,7 +157,9 @@ export default function AiGatewaysPage() {
         toastError("Failed", e instanceof Error ? e.message : "Unknown error");
       }
     } finally {
-      setSaving(null);
+      // Only clear our own key: a concurrent run's indicator must survive
+      // this run finishing.
+      setSaving((prev) => (prev === key ? null : prev));
     }
   };
 
@@ -165,8 +188,9 @@ export default function AiGatewaysPage() {
             AI Gateways
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Configure gateways (URL + API key), their model catalogs and prices,
-            and the per-gateway task chains used for every AI call.
+            Configure gateways (URL + API key) and their model catalogs and prices.
+            Global task chains follow the default gateway&apos;s allowed chat
+            models; per-organization overrides are configured below.
           </p>
           <div className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200">
             Only <strong>OpenAI-compatible</strong> gateways should be configured.
@@ -217,7 +241,7 @@ export default function AiGatewaysPage() {
         orgs={orgs}
         selectedOrg={selectedOrg}
         onSelectOrg={(id) => { selectedOrgRef.current = id; setSelectedOrg(id); }}
-        chains={orgChains}
+        chains={chainsByOrg[selectedOrg] ?? []}
         allModels={allModels}
         run={run}
         saving={saving}
@@ -234,7 +258,7 @@ function OrgModelConfigSection({ orgs, selectedOrg, onSelectOrg, chains, allMode
   selectedOrg: string;
   onSelectOrg: (id: string) => void;
   chains: TaskChainEntry[];
-  allModels: (ModelCatalogEntry & { gatewayName?: string })[];
+  allModels: (ModelCatalogEntry & { gatewayName?: string; gatewayKey?: string })[];
   run: (key: string, fn: () => Promise<unknown>, done: string) => Promise<void>;
   saving: string | null;
   onChanged: () => Promise<void>;
@@ -265,9 +289,9 @@ function OrgModelConfigSection({ orgs, selectedOrg, onSelectOrg, chains, allMode
       ) : (
         <div className="space-y-3">
           {(chains.length ? chains : [
-            { task: "generation", source: "global", chain: [] },
-            { task: "routing", source: "global", chain: [] },
-            { task: "light", source: "global", chain: [] },
+            { task: "generation", source: "global" as const, chain: [] },
+            { task: "routing", source: "global" as const, chain: [] },
+            { task: "light", source: "global" as const, chain: [] },
           ]).map((t) => (
             <OrgTaskChainRow key={t.task} orgId={selectedOrg} task={t} allModels={allModels}
                              run={run} saving={saving} onChanged={onChanged} />
@@ -281,13 +305,19 @@ function OrgModelConfigSection({ orgs, selectedOrg, onSelectOrg, chains, allMode
 function OrgTaskChainRow({ orgId, task, allModels, run, saving, onChanged }: {
   orgId: string;
   task: TaskChainEntry;
-  allModels: (ModelCatalogEntry & { gatewayName?: string })[];
+  allModels: (ModelCatalogEntry & { gatewayName?: string; gatewayKey?: string })[];
   run: (key: string, fn: () => Promise<unknown>, done: string) => Promise<void>;
   saving: string | null;
   onChanged: () => Promise<void>;
 }) {
   const key = `orgtask:${orgId}:${task.task}`;
-  const chain = task.chain.filter(Boolean) as { model: string; gateway?: string | null }[];
+  // Org entries carry the gateway's registry name as `gatewayName`; global
+  // entries carry it as `gateway` — one union type for both wire shapes.
+  const chain = task.chain.filter(Boolean) as {
+    model: string;
+    gateway?: string | null;
+    gatewayName?: string | null;
+  }[];
   // Models served by MORE than one gateway get the gateway appended to their
   // label — so two entries with the same model name are distinguishable.
   const byModel = new Map<string, Set<string>>();
@@ -301,11 +331,15 @@ function OrgTaskChainRow({ orgId, task, allModels, run, saving, onChanged }: {
   const idAt = (j: number) => {
     const current = chain[j];
     if (!current) return null;
-    const byGateway = current.gateway
+    // Org rows: gatewayName (the gateway's registry name). Global rows:
+    // gateway (also the registry name). allModels carries that name as
+    // gatewayKey — so match on it, or directly on the gateway id.
+    const gw = current.gatewayName ?? current.gateway;
+    const byGateway = gw
       ? allModels.find(
           (m) =>
             m.model === current.model &&
-            (m.gatewayName === current.gateway || m.gatewayId === current.gateway)
+            (m.gatewayKey === gw || m.gatewayId === gw)
         )
       : undefined;
     return byGateway?.id ?? allModels.find((m) => m.model === current.model)?.id ?? null;
@@ -346,6 +380,7 @@ function OrgTaskChainRow({ orgId, task, allModels, run, saving, onChanged }: {
             ariaLabel={`${label} model for ${task.task}`}
             value={idAt(i) ?? ""}
             placeholder={`${label}: ${current?.model ?? "—"}`}
+            disabled={saving !== null}
             options={allModels
               .filter((m) => {
                 const other = chain[(i + 1) % 3]?.model === m.model
@@ -362,7 +397,8 @@ function OrgTaskChainRow({ orgId, task, allModels, run, saving, onChanged }: {
         );
       })}
       {task.source === "org" && (
-        <Button size="sm" variant="ghost"
+        <Button size="sm" variant="ghost" disabled={saving !== null}
+                className="cursor-pointer disabled:cursor-not-allowed"
                 onClick={() => run(`rm:${key}`, async () => {
                   await deleteOrgTaskChain(orgId, task.task);
                   await onChanged();
@@ -496,7 +532,13 @@ function GatewayDetail({ gateway, detail, onRefresh, onDetailChanged, run, savin
         </div>
       </div>
       {editing ? (
-        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+        <form
+          className="flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (saving !== editKey) void saveGateway();
+          }}
+        >
           <div><Label htmlFor={`gw-${gateway.id}-display-name`} className="text-[11px]">Display name</Label><Input id={`gw-${gateway.id}-display-name`} className="w-40" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
           <div><Label htmlFor={`gw-${gateway.id}-base-url`} className="text-[11px]">Base URL</Label><Input id={`gw-${gateway.id}-base-url`} className="w-56" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://api.example.com/v1" /></div>
           <div><Label htmlFor={`gw-${gateway.id}-api-key`} className="text-[11px]">API key {gateway.hasApiKey ? "(leave blank to keep)" : ""}</Label><Input id={`gw-${gateway.id}-api-key`} className="w-48" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={gateway.hasApiKey ? "•••••• stored" : "sk-…"} /></div>
@@ -504,10 +546,10 @@ function GatewayDetail({ gateway, detail, onRefresh, onDetailChanged, run, savin
             <input type="checkbox" checked={form.isDefault} onChange={(e) => setForm({ ...form, isDefault: e.target.checked })} />
             Default gateway
           </label>
-          <Button size="sm" disabled={saving === editKey} onClick={saveGateway}>
+          <Button type="submit" size="sm" disabled={saving === editKey} className="cursor-pointer disabled:cursor-not-allowed">
             {saving === editKey ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save
           </Button>
-        </div>
+        </form>
       ) : null}
 
       {/* models table */}
@@ -523,6 +565,15 @@ function GatewayDetail({ gateway, detail, onRefresh, onDetailChanged, run, savin
             </tr>
           </thead>
           <tbody>
+            {detail === undefined ? (
+              <tr className="border-t border-zinc-100 dark:border-zinc-800">
+                <td colSpan={7} className="py-6 text-center">
+                  <Loader2 className="inline size-4 animate-spin text-zinc-400" aria-hidden />
+                  <span className="sr-only" role="status">Loading models…</span>
+                </td>
+              </tr>
+            ) : (
+              <>
             {(detail ?? []).map((m) => (
               <tr key={m.id} className="border-t border-zinc-100 dark:border-zinc-800">
                 {editingModel?.id === m.id ? (
@@ -586,7 +637,13 @@ function GatewayDetail({ gateway, detail, onRefresh, onDetailChanged, run, savin
                       <button
                         type="button"
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${m.allowed ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300" : "bg-zinc-200 text-zinc-600 dark:text-zinc-400"}`}
-                        onClick={() => run(`allowed:${m.id}`, () => setModelAllowed(m.id, !m.allowed), m.allowed ? "Model disallowed" : "Model allowed").then(onDetailChanged)}
+                        onClick={() => run(`allowed:${m.id}`, async () => {
+                          await setModelAllowed(m.id, !m.allowed);
+                          // Refresh models + org chains only on success —
+                          // run() swallows errors, so a .then() here would
+                          // refetch even when the toggle failed.
+                          await onDetailChanged();
+                        }, m.allowed ? "Model disallowed" : "Model allowed")}
                       >
                         {m.allowed ? "allowed" : "blocked"}
                       </button>
@@ -619,6 +676,8 @@ function GatewayDetail({ gateway, detail, onRefresh, onDetailChanged, run, savin
                   No models yet. Add one below.
                 </td>
               </tr>
+            )}
+              </>
             )}
           </tbody>
         </table>
@@ -728,7 +787,13 @@ function AddModelRow({ gatewayId, run, saving, onDetailChanged }: {
     );
   }
   return (
-    <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+    <form
+      className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid && saving !== `model:${gatewayId}`) void submit();
+      }}
+    >
       <div><Label htmlFor={`am-${gatewayId}-model`} className="text-[11px]">Model ID</Label><Input id={`am-${gatewayId}-model`} className="w-48" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="vendor/model-name" /></div>
       <div><Label htmlFor={`am-${gatewayId}-display`} className="text-[11px]">Display name</Label><Input id={`am-${gatewayId}-display`} className="w-40" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder="Shown in UI" /></div>
       <div>
@@ -737,7 +802,7 @@ function AddModelRow({ gatewayId, run, saving, onDetailChanged }: {
           id={`am-${gatewayId}-modality`}
           value={form.modality}
           onChange={(e) => setForm({ ...form, modality: e.target.value as "chat" | "embedding" })}
-          className="flex h-10 w-36 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/25 focus-visible:border-zinc-400 dark:border-zinc-800/60 dark:bg-zinc-800/60 dark:text-zinc-50"
+          className="flex h-10 w-36 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-950 shadow-xs motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/25 focus-visible:border-zinc-400 dark:border-zinc-800/60 dark:bg-zinc-800/60 dark:text-zinc-50"
         >
           <option value="chat">chat</option>
           <option value="embedding">embedding</option>
@@ -745,15 +810,13 @@ function AddModelRow({ gatewayId, run, saving, onDetailChanged }: {
       </div>
       <div><Label htmlFor={`am-${gatewayId}-input`} className="text-[11px]">Input $/1M</Label><Input id={`am-${gatewayId}-input`} className="w-24" inputMode="decimal" value={form.inputPerM} onChange={(e) => setForm({ ...form, inputPerM: e.target.value })} placeholder="0.10" /></div>
       <div><Label htmlFor={`am-${gatewayId}-output`} className="text-[11px]">Output $/1M</Label><Input id={`am-${gatewayId}-output`} className="w-24" inputMode="decimal" value={form.outputPerM} onChange={(e) => setForm({ ...form, outputPerM: e.target.value })} placeholder="0.30" /></div>
-      <Button size="sm" disabled={!valid || saving === `model:${gatewayId}`} onClick={submit}>
+      <Button type="submit" size="sm" disabled={!valid || saving === `model:${gatewayId}`} className="cursor-pointer disabled:cursor-not-allowed">
         {saving === `model:${gatewayId}` ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save
       </Button>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-    </div>
+      <Button size="sm" variant="ghost" type="button" onClick={() => setOpen(false)}>Cancel</Button>
+    </form>
   );
 }
-
-// ---------------------------------------------------------------- task chain row
 
 // ---------------------------------------------------------------- new gateway dialog
 
@@ -767,13 +830,12 @@ function NewGatewayButton({ onSaved, run, saving }: {
   const key = "gateway:new";
 
   return open ? (
-    <div className="flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
-      <div><Label htmlFor="ng-name" className="text-[11px]">Name (id)</Label><Input id="ng-name" className="w-36" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="openrouter" /></div>
-      <div><Label htmlFor="ng-display" className="text-[11px]">Display name</Label><Input id="ng-display" className="w-40" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder="OpenRouter" /></div>
-      <div><Label htmlFor="ng-base-url" className="text-[11px]">Base URL</Label><Input id="ng-base-url" className="w-56" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://openrouter.ai/api/v1" /></div>
-      <div><Label htmlFor="ng-api-key" className="text-[11px]">API key</Label><Input id="ng-api-key" className="w-48" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder="sk-or-…" /></div>
-      <Button size="sm" disabled={!form.name || saving === key} onClick={async () => {
-        await run(key, async () => {
+    <form
+      className="flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!form.name.trim() || saving === key) return;
+        void run(key, async () => {
           await upsertGateway({
             name: form.name.trim(), displayName: form.displayName.trim() || form.name.trim(),
             baseUrl: form.baseUrl.trim() || undefined,
@@ -783,11 +845,17 @@ function NewGatewayButton({ onSaved, run, saving }: {
           setOpen(false);
           await onSaved();
         }, "Gateway saved");
-      }}>
+      }}
+    >
+      <div><Label htmlFor="ng-name" className="text-[11px]">Name (id)</Label><Input id="ng-name" className="w-36" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="openrouter" /></div>
+      <div><Label htmlFor="ng-display" className="text-[11px]">Display name</Label><Input id="ng-display" className="w-40" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder="OpenRouter" /></div>
+      <div><Label htmlFor="ng-base-url" className="text-[11px]">Base URL</Label><Input id="ng-base-url" className="w-56" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://openrouter.ai/api/v1" /></div>
+      <div><Label htmlFor="ng-api-key" className="text-[11px]">API key</Label><Input id="ng-api-key" className="w-48" type="password" autoComplete="off" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder="sk-or-…" /></div>
+      <Button type="submit" size="sm" disabled={!form.name.trim() || saving === key} className="cursor-pointer disabled:cursor-not-allowed">
         {saving === key ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save
       </Button>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-    </div>
+      <Button size="sm" variant="ghost" type="button" onClick={() => setOpen(false)}>Cancel</Button>
+    </form>
   ) : (
     <Button onClick={() => setOpen(true)}><Plus className="size-4" /> Add gateway</Button>
   );

@@ -175,6 +175,16 @@ main {
   animation: page-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Chat conversation route (class toggled by app/chat/[conversationId]):
+ * the thread fills the viewport between the navbar and footer and owns
+ * its own scroll container, so the document itself must never scroll —
+ * without this the navbar + chat + footer column exceeds 100dvh and a
+ * second, page-level scrollbar appears next to the message list. */
+body.chat-shell {
+  height: 100dvh;
+  overflow: hidden;
+}
+
 /* Gentle lift for interactive cards (workspaces, doc guide, admin rows). */
 .hover-lift {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -193,7 +203,10 @@ main {
   .rise-in,
   .rise-in-sm,
   .drop-in,
-  .slide-up-fade {
+  .slide-up-fade,
+  .slide-in-from-right,
+  .slide-in-from-top-1,
+  .slide-in-from-bottom-2 {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
   }
@@ -213,7 +226,8 @@ main {
   }
   /* Essential loading indicators keep spinning, just more slowly. */
   .animate-spin,
-  .animate-ping {
+  .animate-ping,
+  .animate-pulse {
     animation-duration: 2.5s !important;
   }
 }

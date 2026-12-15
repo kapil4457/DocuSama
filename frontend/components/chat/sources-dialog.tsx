@@ -82,7 +82,7 @@ export function SourcesDialog({
           groups.map((g) => (
             <div
               key={g.id}
-              className="flex items-start justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50"
+              className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-3 dark:border-zinc-800/40 dark:bg-zinc-800/50"
             >
               <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-950 dark:text-zinc-50">
                 <FileText className="size-3.5 shrink-0 text-zinc-400" />
@@ -91,7 +91,7 @@ export function SourcesDialog({
                 </span>
               </span>
               {g.pages.length > 0 && (
-                <span className="shrink-0 text-[11px] text-zinc-500">
+                <span className="max-w-[60%] break-words text-right text-[11px] text-zinc-500">
                   page{g.pages.length === 1 ? "" : "s"} {g.pages.join(", ")}
                 </span>
               )}

@@ -107,6 +107,9 @@ export default function HomePage() {
                       onChange={(e) => setWorkspaceName(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && createWorkspace()}
                       disabled={!ready || !user || creating}
+                      // Mirrors the backend's max_length=255 so a longer
+                      // name fails visibly here, not as a stringified 422.
+                      maxLength={255}
                       aria-describedby={error ? "workspace-name-error" : undefined}
                     />
                     <Button onClick={createWorkspace} disabled={!ready || !user || !workspaceName.trim() || creating} className="cursor-pointer disabled:cursor-not-allowed">
@@ -165,7 +168,7 @@ export default function HomePage() {
                 ["", "delay-75", "delay-150"][i]
               }`}
             >
-              <span className="flex size-9 items-center justify-center rounded-xl bg-zinc-950/5 text-zinc-700 transition-colors duration-300 group-hover:bg-zinc-950 dark:bg-white/10 dark:text-zinc-300">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-zinc-950/5 text-zinc-700 motion-safe:transition-colors motion-safe:duration-300 group-hover:bg-zinc-950 dark:bg-white/10 dark:text-zinc-300">
                 <Icon className="size-4.5" />
               </span>
               <h3 className="mt-3.5 text-sm font-semibold">{title}</h3>

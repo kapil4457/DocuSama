@@ -24,6 +24,7 @@ export function DropdownSelect({
   ariaLabel,
   className,
   align = "left",
+  disabled = false,
 }: {
   value: string;
   options: DropdownOption[];
@@ -32,6 +33,7 @@ export function DropdownSelect({
   ariaLabel?: string;
   className?: string;
   align?: "left" | "right";
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -78,10 +80,12 @@ export function DropdownSelect({
         aria-controls={listboxId}
         aria-expanded={open}
         aria-label={ariaLabel}
+        disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         className={cn(
           "flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm shadow-sm motion-safe:transition-colors",
           "focus:border-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-950/25 dark:focus:ring-zinc-300/25",
+          disabled && "cursor-not-allowed opacity-60",
           open
             ? "border-zinc-400 ring-2 ring-zinc-950/25 dark:border-zinc-500 dark:ring-zinc-300/25"
             : "border-zinc-300 hover:border-zinc-400 dark:border-zinc-600",
@@ -91,7 +95,7 @@ export function DropdownSelect({
         <span className={cn("truncate", selected ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-400")}>
           {selected ? selected.label : placeholder}
         </span>
-        <ChevronDown className={cn("size-4 shrink-0 text-zinc-400 transition-transform", open && "rotate-180")} aria-hidden />
+        <ChevronDown className={cn("size-4 shrink-0 text-zinc-400 motion-safe:transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
         <div

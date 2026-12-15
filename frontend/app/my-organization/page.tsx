@@ -123,7 +123,11 @@ export default function MyOrganizationPage() {
   }, [range]);
 
   const loadOrgStats = useCallback(() => {
-    if (!orgId || !range) return Promise.resolve();
+    // While the preset range is still resolving (first client render),
+    // keep the initial loading state; do not touch the flags.
+    if (!orgId || !range) return;
+    // The spinner for a range change is switched on by the RangeFilter's
+    // onChange handler (sync setState is not allowed inside effects).
     return fetchOrgConsumption(orgId, range)
       .then((res) => {
         setOrgStats(res as OrgConsumption);
@@ -145,6 +149,9 @@ export default function MyOrganizationPage() {
       setExpanded(null);
       return;
     }
+    // One detail fetch at a time: a second concurrent toggle would clobber
+    // the single detailLoading slot mid-flight.
+    if (detailLoading) return;
     setExpanded(u.id);
     if (userDetail[u.id] === undefined) {
       setDetailLoading(u.id);
@@ -152,7 +159,10 @@ export default function MyOrganizationPage() {
         const res = (await fetchOrgConsumption(orgId, range, u.id)) as Consumption;
         setUserDetail((prev) => ({ ...prev, [u.id]: res }));
       } catch {
-        setUserDetail((prev) => ({ ...prev, [u.id]: null }));
+        // Do NOT cache the failure (a cached null would blank this member's
+        // panel forever): surface it and collapse so reopening retries.
+        toastError("Failed to load member consumption", "Please try again.");
+        setExpanded(null);
       } finally {
         setDetailLoading(null);
       }
@@ -186,7 +196,13 @@ export default function MyOrganizationPage() {
     try {
       await apiFetch(`/user/organization/${encodeURIComponent(orgId)}/users/${encodeURIComponent(u.id)}`, { method: "DELETE" });
       setRemoveTarget(null);
-      load(page, search);
+      // Removing the last row of the last page: step back a page instead of
+      // reloading an out-of-range page (the backend does not clamp pages,
+      // which would render a fake "No members yet").
+      const remainingOnPage = (data?.users.length ?? 0) - 1;
+      const nextPage = remainingOnPage === 0 && page > 1 ? page - 1 : page;
+      if (nextPage !== page) setPage(nextPage);
+      load(nextPage, search);
     } catch (err) {
       setRemoveError(err instanceof Error ? err.message : "Failed to remove member. Please try again.");
     } finally {
@@ -247,8 +263,12 @@ export default function MyOrganizationPage() {
               onChange={(r, label) => {
                 setRange(r);
                 setPresetLabel(label);
-                // Range changes invalidate cached per-user detail panels.
+                // Range changes invalidate cached per-user detail panels —
+                // including the open one, whose data belongs to the old
+                // range — and switch the spinner on until the new totals land.
                 setUserDetail({});
+                setExpanded(null);
+                setStatsLoading(true);
               }}
             />
           )}
@@ -302,9 +322,9 @@ export default function MyOrganizationPage() {
                 const isOrgSuperAdminRow = u.role === "org_super_admin";
                 const isOpen = expanded === u.id;
                 return (
-                  <li key={u.id} className="transition-colors">
+                  <li key={u.id} className="motion-safe:transition-colors">
                     <div
-                      className={`flex flex-wrap items-center gap-3 px-4 py-3 transition-colors ${
+                      className={`flex flex-wrap items-center gap-3 px-4 py-3 motion-safe:transition-colors ${
                         isOpen
                           ? "bg-zinc-50/80 dark:bg-zinc-800/50"
                           : "hover:bg-zinc-50/70 dark:hover:bg-zinc-800/50"
@@ -314,9 +334,9 @@ export default function MyOrganizationPage() {
                         onClick={() => toggleUser(u)}
                         aria-expanded={isOpen}
                         aria-label={`${isOpen ? "Hide" : "Show"} consumption for ${u.name}`}
-                        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-950/5 text-xs font-semibold text-zinc-600 transition-transform duration-200 hover:bg-zinc-950/10 dark:bg-white/10 dark:hover:bg-white/20 dark:text-zinc-400"
+                        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-zinc-950/5 text-xs font-semibold text-zinc-600 motion-safe:transition-transform duration-200 hover:bg-zinc-950/10 dark:bg-white/10 dark:hover:bg-white/20 dark:text-zinc-400"
                       >
-                        {u.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
+                        {u.name.split(" ").filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "?"}
                       </button>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
@@ -335,14 +355,14 @@ export default function MyOrganizationPage() {
                         className="cursor-pointer rounded-md p-1.5 text-zinc-400 motion-safe:transition-all motion-safe:duration-200 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300/70"
                         aria-label={`${isOpen ? "Collapse" : "Expand"} ${u.name}`}
                       >
-                        <ChevronDown className={`size-4 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
+                        <ChevronDown className={`size-4 motion-safe:transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
                       </button>
                       {!isSelf && !isOrgSuperAdminRow && (
                         <>
                           <Button variant="ghost" size="sm" disabled={busyUserId === u.id} onClick={() => toggleRole(u)} aria-label={`${u.role === "org_admin" ? "Demote" : "Promote"} ${u.name}`} className="cursor-pointer disabled:cursor-not-allowed">
                             {busyUserId === u.id ? <Loader2 className="size-4 animate-spin" /> : u.role === "org_admin" ? "Demote" : "Promote"}
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => { setResetUser(u); setResetError(null); setPwCopied(false); }} aria-label={`Reset password for ${u.name}`} className="cursor-pointer">
+                          <Button variant="ghost" size="sm" onClick={() => { setResetUser(u); setCreds(null); setResetError(null); setPwCopied(false); }} aria-label={`Reset password for ${u.name}`} className="cursor-pointer">
                             <KeyRound className="size-4 text-zinc-400" />
                           </Button>
                           <Button
@@ -620,16 +640,16 @@ function AddUserDialog({
             </button>
           </div>
         </div>
-        <div className="space-y-1.5">
-          <Label>Role</Label>
-          <div className="grid grid-cols-2 gap-2">
+        <fieldset className="space-y-1.5">
+          <legend className="text-[13px] font-medium leading-none text-zinc-700 dark:text-zinc-300 select-none">Role</legend>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Role">
             {(["participant", "org_admin"] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 aria-pressed={role === r}
                 onClick={() => setRole(r)}
-                className={`rounded-lg border px-3 py-2 text-sm capitalize transition-colors cursor-pointer ${
+                className={`rounded-lg border px-3 py-2 text-sm capitalize motion-safe:transition-colors cursor-pointer ${
                   role === r
                     ? "border-zinc-950 bg-zinc-950 text-zinc-50 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950"
                     : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-700/50 dark:hover:bg-zinc-800/50"
@@ -639,7 +659,7 @@ function AddUserDialog({
               </button>
             ))}
           </div>
-        </div>
+        </fieldset>
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">{error}</p>
         )}
