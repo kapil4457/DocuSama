@@ -10,5 +10,8 @@
 # Generated eval reports (per-run results, HTML, baselines)
 reports/
 
+# DeepEval runtime artifacts (cache/config written by judge scorers)
+.deepeval/
+
 # Mock gateway script handed to the backend between runs
 ../backend/.mock_gateway.json

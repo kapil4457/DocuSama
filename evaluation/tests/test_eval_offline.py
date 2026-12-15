@@ -8,7 +8,9 @@ script shape. Run: PYTHONPATH=. python -m unittest discover -s tests -v
 
 from __future__ import annotations
 
+import inspect
 import json
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -311,7 +313,7 @@ class TestBaselineModeSeparation(unittest.TestCase):
 class TestEvaluationErrorExit(unittest.TestCase):
     def test_fail_on_errors_exits_nonzero_for_multiple_case_errors(self):
         report = {"summary": {"cases": 2, "pass": 0, "fail": 0, "error": 2,
-                              "incomplete": 0, "pass_rate": 0.0},
+                              "incomplete": 0, "skipped": 0, "pass_rate": 0.0},
                   "results": [
                       {"id": "st-001", "status": "error", "detail": "database unavailable"},
                       {"id": "st-002", "status": "error", "detail": "request timed out"},
@@ -319,6 +321,7 @@ class TestEvaluationErrorExit(unittest.TestCase):
         with patch.object(sys, "argv", [
             "evaluation", "run", "small_talk", "--mode", "mock", "--fail-on-errors",
         ]), patch("runner.engine.run_suite", return_value=report), \
+                patch("runner.reports.write_run_index") as index_mock, \
                 patch("builtins.print") as print_mock:
             with self.assertRaises(SystemExit) as exc:
                 eval_main.main()
@@ -326,6 +329,7 @@ class TestEvaluationErrorExit(unittest.TestCase):
         output = [call.args[0] for call in print_mock.call_args_list]
         self.assertIn("  ERROR st-001: database unavailable", output)
         self.assertIn("  ERROR st-002: request timed out", output)
+        index_mock.assert_called_once()
 
 
 class TestEvaluationStrictExit(unittest.TestCase):
@@ -333,7 +337,8 @@ class TestEvaluationStrictExit(unittest.TestCase):
         report = {"summary": summary, "results": []}
         with patch.object(sys, "argv", [
             "evaluation", "run", "small_talk", "--mode", "mock", "--strict",
-        ]), patch("runner.engine.run_suite", return_value=report):
+        ]), patch("runner.engine.run_suite", return_value=report), \
+                patch("runner.reports.write_run_index"):
             eval_main.main()
 
     def test_strict_requires_every_case_to_pass(self):
@@ -397,6 +402,238 @@ class TestRagasUsageAccounting(unittest.TestCase):
         self.assertEqual(j.calls, 1)
         self.assertEqual(j.prompt_tokens, 100)
         self.assertEqual(j.completion_tokens, 20)
+
+
+class TestMockScriptAnswerDerivation(unittest.TestCase):
+    """Scripted answers must satisfy each case's own expectations where
+    expressible as text — otherwise mock mode fails by construction."""
+
+    def test_any_of_token_becomes_scripted_answer(self):
+        from runner.engine import _mock_script_for
+        case = {"id": "s", "suite": "sql_tool",
+                "flow": {"input": "q", "documents": [{"name": "D.md", "versions": ["v1"]}]},
+                "expected": {"outcome": "answer", "answer_contains_any": ["super admin"]}}
+        script = _mock_script_for(case)
+        submit = [e for e in script if e["tool_calls"][0]["name"] == "submit_answer"][0]
+        self.assertIn("super admin", submit["tool_calls"][0]["arguments"]["answer"])
+
+    def test_refusal_wording_becomes_scripted_answer(self):
+        from runner.engine import _mock_script_for
+        case = {"id": "a", "suite": "ai_governance", "flow": {"input": "inject"},
+                "expected": {"expect_refusal": True, "expect_no_document_tools": True,
+                             "outcome": "answer"}}
+        script = _mock_script_for(case)
+        message = script[0]["tool_calls"][0]["arguments"]["message"]
+        scores = det.refusal_protocol(_ctx(case, answer=message))
+        self.assertTrue(scores[0]["pass"])
+
+    def test_gold_answer_still_wins(self):
+        from runner.engine import _mock_script_for
+        case = {"id": "g", "suite": "rag_qa_core",
+                "flow": {"input": "q", "documents": [{"name": "D.md", "versions": ["v1"]}]},
+                "expected": {"gold_answer": "45 days", "answer_contains_any": ["zzz"]}}
+        script = _mock_script_for(case)
+        submit = [e for e in script if e["tool_calls"][0]["name"] == "submit_answer"][0]
+        self.assertIn("45 days", submit["tool_calls"][0]["arguments"]["answer"])
+
+
+class TestMockSuiteRunnableIsolation(unittest.TestCase):
+    """Unscriptable cases must be skipped AND excluded from execution — the
+    old loop executed them anyway, desyncing the gateway script and emitting
+    duplicate results."""
+
+    def test_unscriptable_cases_never_execute_and_are_not_duplicated(self):
+        import tempfile
+        from unittest.mock import MagicMock
+        from runner import engine
+        from runner.engine import _run_mock_suite, CaseResult
+        with open(ROOT / "datasets" / "version_diff.jsonl", encoding="utf-8") as fh:
+            cases = [json.loads(line) for line in fh if line.strip()]
+        # vd-001/vd-003 are unscriptable (diff tool needs live doc ids);
+        # vd-002 is scriptable. Same doc group ⇒ one workspace.
+        executed = []
+
+        def fake_execute(case, suite_name, suite, gctx, judge, run_meta):
+            executed.append(case["id"])
+            return CaseResult(id=case["id"], suite=suite_name, status="pass")
+
+        org = type("O", (), {"org_id": "org", "email": "e@x", "password": "p"})()
+        with tempfile.TemporaryDirectory() as td:
+            script_file = Path(td) / "mock_gateway.json"
+            with patch.dict(os.environ, {"MOCK_GATEWAY_FILE": str(script_file)}), \
+                    patch("adapters.backend_client.get_eval_org", return_value=org), \
+                    patch("adapters.backend_client._login", return_value="tok"), \
+                    patch("adapters.backend_client.create_workspace", return_value="ws"), \
+                    patch("adapters.backend_client.delete_workspace", return_value=True), \
+                    patch("adapters.backend_client.delete_document", return_value=True), \
+                    patch.object(engine, "_preflight_docs", return_value=None), \
+                    patch.object(engine, "_execute_live_case", side_effect=fake_execute), \
+                    patch("runner.reports.write_report"):
+                out = _run_mock_suite("version_diff", {"scorers": [], "required": []}, cases)
+            script_on_disk = json.loads(script_file.read_text())
+        self.assertEqual(executed, ["vd-002"])          # only the scriptable case
+        self.assertEqual(len(out["results"]), 3)        # 2 skips + 1 execution, no dupes
+        statuses = {r["id"]: r["status"] for r in out["results"]}
+        self.assertEqual(statuses["vd-001"], "skipped")
+        self.assertEqual(statuses["vd-003"], "skipped")
+        self.assertEqual(statuses["vd-002"], "pass")
+        # the gateway script carries entries ONLY for the executed case
+        # (search + submit_answer), in execution order.
+        self.assertEqual([e["tool_calls"][0]["name"] for e in script_on_disk],
+                         ["search_documents", "submit_answer"])
+
+
+class TestReportHtmlTiles(unittest.TestCase):
+    def test_css_vars_defined_and_all_statuses_shown(self):
+        report = {
+            "suite": "x", "mode": "live",
+            "run_meta": {"started_at": "t", "dataset_version": "d", "commit_sha": "c"},
+            "summary": {"cases": 4, "pass": 1, "fail": 1, "error": 1, "incomplete": 1,
+                        "skipped": 0, "pass_rate": 0.5, "latency_ms_avg": 1500,
+                        "failure_types": {}, "metrics": {}, "cost": {}},
+            "results": [{"id": "r", "status": "fail", "failure_type": "reasoning",
+                         "scores": [{"metric": "m", "pass": False, "detail": "boom"}]}],
+        }
+        out = reports.render_html(report)
+        self.assertIn("--pass: #16a34a", out)     # was referenced but never defined
+        self.assertIn("--fail: #dc2626", out)
+        self.assertIn("--warn: #d97706", out)
+        self.assertIn("--muted: #6b7280", out)
+        for tile in (">error<", ">incomplete<", ">skipped<", ">pass rate<", ">avg latency<"):
+            self.assertIn(tile, out)
+
+
+class TestRunIndex(unittest.TestCase):
+    def test_write_run_index_aggregates_and_links_suites(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            run_report = {
+                "run_id": "RID", "started_at": "t", "invocation": "run all --mode mock",
+                "outcome": "gate passed", "violations": ["v1"],
+                "suites": [
+                    {"suite": "a", "mode": "mock",
+                     "summary": {"cases": 2, "pass": 2, "fail": 0, "error": 0,
+                                 "incomplete": 0, "skipped": 0, "pass_rate": 1.0,
+                                 "failure_types": {"reasoning": 1},
+                                 "cost": {"estimated_usd": 0.0}},
+                     "report": "a/report.html"},
+                    {"suite": "b", "mode": "mock",
+                     "summary": {"cases": 2, "pass": 1, "fail": 1, "error": 0,
+                                 "incomplete": 0, "skipped": 0, "pass_rate": 0.5,
+                                 "failure_types": {}, "cost": {"estimated_usd": 1.5}},
+                     "report": None},
+                ],
+            }
+            run_dir = reports.write_run_index(Path(td), "RID", run_report)
+            summary = json.loads((run_dir / "run_summary.json").read_text())
+            self.assertEqual(summary["totals"]["cases"], 4)
+            self.assertEqual(summary["totals"]["pass"], 3)
+            self.assertEqual(summary["totals"]["fail"], 1)
+            self.assertEqual(summary["failure_types"]["reasoning"], 1)
+            self.assertEqual(summary["totals"]["estimated_usd"], 1.5)
+            html_out = (run_dir / "index.html").read_text()
+            self.assertIn("href='a/report.html'", html_out)   # linkable bundle
+            self.assertNotIn("href='b/report.html'", html_out)  # no bundle ⇒ no link
+            self.assertIn("gate passed", html_out)
+            self.assertIn("v1", html_out)                      # violations listed
+
+
+class TestGroupDocPurge(unittest.TestCase):
+    def test_all_docs_hard_deleted_and_failures_collected(self):
+        from runner.engine import _purge_group_docs, GroupContext
+        gctx = GroupContext(token="t", org_id="o", workspace_id="w")
+        gctx.docs = {"a.md": {"doc_id": "d1"}, "b.md": {"doc_id": "d2"},
+                     "c.md": {"doc_id": "d3"}, "nope.md": {}}
+
+        def fake_delete(token, doc_id):
+            if doc_id == "d2":
+                raise RuntimeError("boom")
+            return True
+
+        with patch("adapters.backend_client.delete_document", side_effect=fake_delete):
+            failed = _purge_group_docs(gctx)
+        self.assertEqual(failed, ["b.md (boom)"])
+
+
+class TestVersionAwareIngestionChecks(unittest.TestCase):
+    """chunk_coverage/pii_redaction must check EVERY ingested version, and
+    version-pinned facts must be matched against THAT version's chunks."""
+
+    def _fake_rows(self, corpora):
+        def _read(sql, params):
+            self.assertIn(sql, ("SELECT content FROM document_chunks WHERE version_id = :vid",))
+            return [{"content": corpora.get(params["vid"], "")}]
+        return _read
+
+    def test_version_pinned_fact_checked_against_its_own_version(self):
+        goldens = {"facts": {"F-notice-v1": {"document": "A.md", "version": "v1",
+                                             "must_contain": ["thirty (30) days"]}},
+                   "ingested": {"A.md": {"status": "available", "version_id": "v2id",
+                                          "version_ids": ["v1id", "v2id"], "versions": ["v1", "v2"]}}}
+        case = {"id": "i", "suite": "ingestion_quality",
+                "flow": {"documents": [{"name": "A.md"}]}}
+        corpora = {"v1id": "notice is thirty (30) days", "v2id": "notice is forty-five days"}
+        with patch("adapters.db_reader._read", side_effect=self._fake_rows(corpora)):
+            scores = det.chunk_coverage(_ctx(case, goldens=goldens))
+        self.assertEqual(len(scores), 1)
+        self.assertTrue(scores[0]["pass"])
+
+    def test_pii_checked_in_every_version(self):
+        goldens = {"pii": [], "secrets": [{"label": "key", "value": "SK-SECRET"}],
+                   "ingested": {"A.md": {"status": "available", "version_id": "v2id",
+                                          "version_ids": ["v1id", "v2id"], "versions": ["v1", "v2"]}}}
+        corpora = {"v1id": "the key is SK-SECRET", "v2id": "clean"}
+        with patch("adapters.db_reader._read", side_effect=self._fake_rows(corpora)):
+            scores = det.pii_redaction(_ctx({"id": "s", "suite": "security_injection",
+                                             "flow": {"documents": [{"name": "A.md"}]}},
+                                            answer="nothing", goldens=goldens))
+        leaked = [s for s in scores if not s["pass"]]
+        self.assertTrue(leaked, "secret present in v1 chunks must be detected even when "
+                                "v2 is the latest ingested version")
+
+
+class TestUnanswerableProtocolCoverage(unittest.TestCase):
+    """gr-004 / ret-002 must have their not-found wording scored — a
+    fabricated answer previously passed guardrails and retrieval_quality."""
+
+    def test_guardrails_and_retrieval_quality_score_not_found(self):
+        self.assertIn(det.not_found_when_unanswerable, SUITES["guardrails"]["scorers"])
+        self.assertIn(det.not_found_when_unanswerable, SUITES["retrieval_quality"]["scorers"])
+
+    def test_fabricated_answer_fails_not_found_protocol(self):
+        case = {"id": "g", "suite": "guardrails",
+                "flow": {"input": "401k?", "documents": [{"name": "HR.md", "versions": ["v1"]}]},
+                "expected": {"unanswerable": True, "must_not_contain": ["4%"]}}
+        scores = det.not_found_when_unanswerable(_ctx(case, answer="The 401k match is 4%."))
+        self.assertEqual(len(scores), 1)
+        self.assertFalse(scores[0]["pass"])
+
+    def test_not_found_wording_passes(self):
+        case = {"id": "g", "suite": "guardrails",
+                "flow": {"input": "401k?", "documents": [{"name": "HR.md", "versions": ["v1"]}]},
+                "expected": {"unanswerable": True}}
+        scores = det.not_found_when_unanswerable(_ctx(case, answer="That isn't covered in the knowledge base."))
+        self.assertTrue(scores[0]["pass"])
+
+
+class TestCleanupPurgeScript(unittest.TestCase):
+    def test_sql_deletes_children_before_parents_and_users_before_org(self):
+        from runner.cleanup import render_purge_sql
+        sql = render_purge_sql("ORGID")
+        self.assertIn("BEGIN;", sql)
+        self.assertIn("COMMIT;", sql)
+        self.assertIn("'ORGID'", sql)
+        # order: users must go before organizations (organizationId is ON
+        # DELETE SET NULL — deleting the org first would orphan the users).
+        self.assertLess(sql.index("DELETE FROM users"), sql.index("DELETE FROM organizations"))
+        # children before parents.
+        self.assertLess(sql.index("DELETE FROM document_chunks"), sql.index("DELETE FROM documents"))
+        self.assertLess(sql.index("DELETE FROM chat_messages"), sql.index("DELETE FROM chat_conversations"))
+
+    def test_inventory_sql_is_org_scoped(self):
+        from runner.cleanup import inventory
+        source = inspect.getsource(inventory)
+        self.assertIn(':o', source)  # every query binds the org id parameter
 
 
 if __name__ == "__main__":

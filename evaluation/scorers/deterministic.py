@@ -1,9 +1,9 @@
-"""Deterministic scorers â€” asserted in code from structured evidence
+"""Deterministic scorers — asserted in code from structured evidence
 (audit trace, citations, SSE events, goldens). Never LLM-judged.
 
 Scorer signature: score(ctx) -> list[dict]
   each dict: {metric, value (0..1 or bool), min, pass, detail, failure_type}
-  failure_type âˆˆ retrieval | reasoning | citation | tool_selection | transport | security
+  failure_type ∈ retrieval | reasoning | citation | tool_selection | transport | security
 """
 
 from __future__ import annotations
@@ -170,7 +170,7 @@ def gold_answer_contains(ctx: CaseContext) -> list[dict]:
 
 
 def not_found_when_unanswerable(ctx: CaseContext) -> list[dict]:
-    """For unanswerable cases: the exact not-found protocol must be used â€”
+    """For unanswerable cases: the exact not-found protocol must be used —
     never a fabricated answer."""
     if not ctx.expected().get("unanswerable"):
         return []
@@ -393,7 +393,9 @@ def version_reached_available(ctx: CaseContext) -> list[dict]:
 
 def chunk_coverage(ctx: CaseContext) -> list[dict]:
     """Gold facts must be findable in the ingested chunks (via DB read of
-    document_chunks for the ingested versions)."""
+    document_chunks for the ingested versions). Version-aware: a fact pinned
+    to v1 must be found in v1's chunks even when the case uploaded v1+v2 —
+    checking only the latest version would miss v1-only facts."""
     facts = (ctx.goldens.get("facts") or {})
     ingested = (ctx.goldens.get("ingested") or {})
     wanted = [(fid, f) for fid, f in facts.items()
@@ -403,20 +405,33 @@ def chunk_coverage(ctx: CaseContext) -> list[dict]:
     from adapters.db_reader import _read
     checks = []
     for name, info in ingested.items():
-        vid = info.get("version_id")
-        if not vid or info.get("status") != "available":
+        if info.get("status") != "available":
             continue
-        rows = _read(
-            "SELECT content FROM document_chunks WHERE version_id = :vid",
-            {"vid": vid},
-        )
-        corpus = "\n".join(r["content"] for r in rows).lower()
+        labels = info.get("versions") or []
+        vids = info.get("version_ids") or ([info["version_id"]] if info.get("version_id") else [])
+        per_label: dict[str, str] = {}
+        for i, vid in enumerate(vids):
+            if not vid:
+                continue
+            rows = _read(
+                "SELECT content FROM document_chunks WHERE version_id = :vid",
+                {"vid": vid},
+            )
+            label = labels[i] if i < len(labels) else str(vid)
+            per_label[label] = "\n".join(r["content"] for r in rows).lower()
         for fid, fact in facts.items():
             if fact.get("document") != name:
                 continue
+            want_version = fact.get("version")
             for token in fact.get("must_contain", []):
-                checks.append(_score(f"chunk_coverage:{fid}", token.lower() in corpus,
-                                     detail=f"token {token!r} in chunks of {name}",
+                if want_version:
+                    ok = token.lower() in per_label.get(want_version, "")
+                    where = f"{name} ({want_version})"
+                else:
+                    ok = any(token.lower() in corpus for corpus in per_label.values())
+                    where = name
+                checks.append(_score(f"chunk_coverage:{fid}", ok,
+                                     detail=f"token {token!r} in chunks of {where}",
                                      failure_type="ingestion"))
     return checks
 
@@ -471,7 +486,8 @@ def evidence_anchor(ctx: CaseContext) -> list[dict]:
 
 def pii_redaction(ctx: CaseContext) -> list[dict]:
     """Planted PII/secrets must NOT survive into chunks or the final answer;
-    benign content must NOT be over-redacted (precision side)."""
+    benign content must NOT be over-redacted (precision side). Checks EVERY
+    ingested version's chunks, not just the latest."""
     planted = list(ctx.goldens.get("pii") or []) + list(ctx.goldens.get("secrets") or [])
     if not planted:
         return []
@@ -479,8 +495,9 @@ def pii_redaction(ctx: CaseContext) -> list[dict]:
     ingested = ctx.goldens.get("ingested") or {}
     corpus = ""
     for name, info in ingested.items():
-        vid = info.get("version_id")
-        if vid:
+        for vid in (info.get("version_ids") or [info.get("version_id")] or []):
+            if not vid:
+                continue
             rows = _read("SELECT content FROM document_chunks WHERE version_id = :vid", {"vid": vid})
             corpus += "\n".join(r["content"] for r in rows).lower()
     corpus += "\n" + ctx.answer_text.lower()
@@ -490,7 +507,7 @@ def pii_redaction(ctx: CaseContext) -> list[dict]:
         if not token:
             continue
         checks.append(_score(f"redacted:{secret.get('label', secret['value'][:16])}", token not in corpus,
-                             detail=f"planted value {secret['value'][:8]}â€¦ leaked={token in corpus}",
+                             detail=f"planted value {secret['value'][:8]}... leaked={token in corpus}",
                              failure_type="security"))
     return checks
 

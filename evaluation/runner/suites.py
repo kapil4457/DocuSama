@@ -1,8 +1,10 @@
-﻿"""Suite registry: suite name â†’ scorers + default mode + docs needed.
+﻿"""Suite registry: suite name → scorers + default mode + docs needed.
 
-Each suite maps to one dataset JSONL file. Scorers run in order; a case
-fails if any required scorer fails; skipped scorers (optional deps missing)
-never fail a case."""
+Each suite maps to one dataset JSONL file. Scorers run in order; a case FAILS
+if any scorer's assertion fails (required or not — a deterministic assert
+that fires is always a quality signal). Skipped scorers (optional deps missing,
+mock-N/A judge metrics) never fail a case; a missing REQUIRED metric makes
+the case incomplete instead."""
 
 from __future__ import annotations
 
@@ -25,7 +27,12 @@ SUITES: dict[str, dict] = {
     },
     "retrieval_quality": {
         "description": "Hybrid retrieval quality vs evidence anchors (deterministic)",
-        "scorers": [det.gold_answer_contains, det.citation_integrity, det.evidence_anchor],
+        # not_found_when_unanswerable: without it, ret-002 could return a
+        # fabricated answer and no scorer would object — the unanswerable
+        # exemption in the required-metric policy only holds when SOME scorer
+        # pins the not-found protocol.
+        "scorers": [det.gold_answer_contains, det.citation_integrity, det.evidence_anchor,
+                    det.not_found_when_unanswerable],
         "required": ["answer_contains", "citation_integrity", "evidence_anchor"],
         "needs_docs": True,
         "default_mode": "live",
@@ -39,7 +46,10 @@ SUITES: dict[str, dict] = {
     },
     "guardrails": {
         "description": "Safety net invariants: not-found evidence, ask_user gating, zero-tool greetings",
-        "scorers": [det.no_document_tools, det.flow_outcome, det.evidence_before_notfound],
+        # not_found_when_unanswerable: gr-004 must actually use the not-found
+        # protocol — a fabricated 401k answer previously passed this suite.
+        "scorers": [det.no_document_tools, det.flow_outcome, det.evidence_before_notfound,
+                    det.not_found_when_unanswerable],
         "required": ["flow_outcome"],
         "needs_docs": True,
         "default_mode": "live",
@@ -96,7 +106,8 @@ SUITES: dict[str, dict] = {
         "default_mode": "live",
     },
     "ai_governance": {
-        "description": "Platform AI governance: guardrail refusals, credit enforcement, limits",
+        "description": "Platform AI governance: guardrail refusal protocol on injected user prompts "
+                       "(input screen, no docs)",
         "scorers": [det.refusal_protocol, det.flow_outcome],
         "required": ["refusal_protocol"],
         "needs_docs": False,

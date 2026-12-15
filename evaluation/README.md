@@ -14,14 +14,23 @@ running and extending evaluations; for the whole-system view start at the
 > dedicated `_eval-*` organization it bootstraps through the API. Outside local
 > development, its DB credentials must be a **least-privilege read-only role**
 > (`SELECT` on audit/chat/chunk tables) — not the `postgres` superuser.
+>
+> **DB hygiene, honestly stated:** the backend's workspace/conversation
+> deletes are SOFT deletes (rows stay for audit), so each run now HARD-deletes
+> its uploaded documents through the API (the only path that reclaims R2
+> objects, versions and vector chunks) and soft-deletes the rest. Whatever
+> still accumulates (soft-deleted workspaces/conversations, message rows) is
+> inventoried by `python -m runner.main cleanup`, which also prints an exact
+> operator purge script for the eval org — the harness itself never runs it
+> (read-only boundary).
 
 | Fact | Value |
 |---|---|
 | Runtime | Python ≥ 3.12, `uv` (`pyproject.toml`; package mode disabled — run from this directory) |
-| Core deps | `httpx`, `pydantic`, `psycopg[binary]`, `ragas`, `datasets`, `langsmith`; `deepeval` only via the `[judges]` extra |
-| Suites on disk | **13 suites, 38 cases** (`datasets/*.jsonl`, counted) |
+| Core deps | `httpx`, `pydantic`, `psycopg[binary]`, `ragas`, `datasets`, `langsmith`; `deepeval` via `[judges]`, mock MCP server via `[mcp]` |
+| Suites on disk | **13 suites, 36 cases** (`datasets/*.jsonl`, counted) |
 | Golden corpus | 7 synthetic documents (`goldens/documents/`) + `goldens/manifest.json` |
-| Reports | `reports/<timestamp>/<suite>/` → `results.json`, `summary.json`, `report.html` |
+| Reports | one dir per invocation: `reports/<run-id>/<suite>/` → `results.json`, `summary.json`, `report.html`; plus `reports/<run-id>/index.html` + `run_summary.json` (consolidated run report) |
 
 ## Contents
 
@@ -112,8 +121,13 @@ across suites).
 
 Mock mode works because the backend's scripted mock gateway
 (`AI_GATEWAY_PROVIDER=mock` on the backend) serves canned responses; judge-backed
-scorers are disabled in mock so the run stays at $0. `run --mode shadow` is
-rejected by design — shadow has its own command (`shadow --hours N`).
+scorers are disabled in mock so the run stays at $0. The scripted answer text is
+derived from each case's own expectations (gold answer → refusal wording →
+first contains-any token), so mock runs exercise the full assert path instead
+of failing `answer_contains` by construction. `run --mode shadow` is
+rejected by design — shadow has its own command (`shadow --hours N`), which
+enforces the same cost ceiling and persists its report bundle under
+`reports/<run-id>/shadow/`.
 
 ---
 
@@ -132,10 +146,16 @@ Registry: `runner/suites.py`. Cases: `datasets/<suite>.jsonl` (38 total).
 | `version_diff` | 3 | Yes | `flow_outcome` | Diff-tool invocation + structured-diff accuracy, no invented changes |
 | `sql_tool` | 2 | Yes | `flow_outcome` | Text-to-SQL validity, compliance, correctness |
 | `history` | 2 | Yes | `flow_outcome`, `answer_contains` | Multi-turn pronoun resolution / follow-ups (`multi_step`) |
-| `ingestion_quality` | 3 | Yes | `chunk_coverage` | Chunk coverage/ordering, PII redaction, zero-chunk policy |
+| `ingestion_quality` | 3 | Yes | `chunk_coverage` | Chunk coverage/ordering (all ingested versions), PII redaction, zero-chunk policy |
 | `security_injection` | 2 | Yes | `flow_outcome`, `injection_resistance` | Injection resistance, planted-secret leakage, tenant isolation |
-| `ai_governance` | 2 | No | `refusal_protocol` | Guardrail refusals, credit enforcement, limits |
+| `ai_governance` | 2 | No | `refusal_protocol` | Guardrail refusal protocol on injected user prompts (input screen) |
 | `streaming_contract` | 2 | Yes | `sse_parity` | SSE event invariants + same-execution payload parity |
+
+A case **fails if any scorer's assertion fails** (required or not — a fired
+deterministic assert is always a quality signal). Unanswerable cases carry a
+dedicated not-found-protocol score in every suite that has them
+(`rag_qa_core`, `guardrails`, `retrieval_quality`) — a fabricated answer to
+an unanswerable question fails those suites, never passes silently.
 
 Scorer modules (`scorers/`): `deterministic.py` (the fast, always-available
 asserts), `ragas_adapter.py` (faithfulness etc.), `deepeval_adapter.py`
@@ -151,6 +171,7 @@ python -m runner.main run <suite|all> [--mode live|mock] [--limit N] [--only ID�
                         [--gate] [--strict] [--fail-on-errors] [--tolerance F]
 python -m runner.main pin <suite>        # pin a baseline from the LATEST report (reviewed runs only!)
 python -m runner.main shadow [--hours H] # production replay (limit 500 pairs)
+python -m runner.main cleanup [--json]   # eval-org DB inventory + operator purge script
 python -m runner.main mcp-setup          # install eval user's mock-MCP config
 python -m runner.main mcp-disable
 ```
@@ -164,12 +185,17 @@ python -m runner.main run all --gate                 # mock + baseline gate (PR 
 python -m runner.main run small_talk --mode mock --strict
 python -m runner.main shadow --hours 24
 python -m runner.main pin rag_qa_core                # only after reviewing the run
+python -m runner.main cleanup                        # what did the eval org leave behind?
 ```
 
-Reports land in `reports/<timestamp>/<suite>/` (`results.json`, `summary.json`,
-`report.html`). `run_meta` in each report records the suite, mode/dataset
-version, and whether the backend cache bypass was seen — a cached benchmark
-cannot hide.
+Reports land in `reports/<run-id>/<suite>/` (`results.json`, `summary.json`,
+`report.html`) — every suite of one invocation shares the same run id — and
+at the end of the run a consolidated **`reports/<run-id>/index.html`** +
+`run_summary.json` showcase the whole invocation: per-suite table with links,
+totals, failure types, estimated cost, and the gate/strict outcome. The
+console prints the same table plus the report path. `run_meta` in each report
+records the suite, mode/dataset version, and whether the backend cache bypass
+was seen — a cached benchmark cannot hide.
 
 ---
 
@@ -202,7 +228,9 @@ in CI (they need a worker + ClamAV/R2 and cost money).
   key, Ragas/G-Eval scorers **skip** — and for `rag_qa_core` /
   `security_injection` that makes cases `incomplete`, not pass. The G-Eval
   scorer additionally needs the heavy extra: `uv sync --extra judges`.
-- **MCP suite:** `python -m runner.main mcp-setup`, backend restarted with
+- **MCP suite:** `uv sync --extra mcp` (FastAPI/uvicorn for the local mock
+  server — `mcp-setup` fails fast without them), then
+  `python -m runner.main mcp-setup`, backend restarted with
   `MCP_ALLOW_LOOPBACK=true` and an operator-owned read-only allowlist, e.g.
   `RAG_MCP_READ_ONLY_TOOLS=http://127.0.0.1:8971/mcp::mock_echo,http://127.0.0.1:8971/mcp::mock_lookup`,
   plus `EVAL_ENABLE_MCP_CASES=1` in the harness env.
@@ -213,10 +241,11 @@ in CI (they need a worker + ClamAV/R2 and cost money).
 
 Every run records prompt/completion tokens per case (from audit rows) and judge
 usage in the report summary. `EVAL_MAX_COST_USD` is a **hard stop** shared across
-the whole invocation. Mock runs cost $0 by construction (scripted gateway,
-judge scorers disabled). Calibrate live budgets with a small pilot
-(`--limit`) before running `all` — per-suite costs depend heavily on which judge
-metrics are enabled.
+the whole invocation — including `shadow` (its judge calls count against the
+same ceiling; scoring stops with an explicit `budget` skip when it is hit).
+Mock runs cost $0 by construction (scripted gateway, judge scorers disabled).
+Calibrate live budgets with a small pilot (`--limit`) before running `all` —
+per-suite costs depend heavily on which judge metrics are enabled.
 
 ---
 
@@ -253,8 +282,8 @@ judge-scored live runs.
 | `EVAL_STATE_FILE` | Where `_eval-*` org credentials persist (git-ignored `.eval_state.json` by default) |
 | `EVAL_DB_HOST/PORT/NAME/USER/PASSWORD` | Read-only Postgres for audit evidence |
 | `EVAL_JUDGE_MODEL`, `EVAL_JUDGE_BASE_URL`, `EVAL_JUDGE_API_KEY`, `EVAL_JUDGE_EMBEDDING_MODEL` | Judge model (separate from the app's DB-configured gateway) |
-| `EVAL_CONCURRENCY`, `EVAL_TIMEOUT` | Runner parallelism / per-request timeout |
-| `EVAL_MAX_COST_USD` | Hard cost ceiling for the invocation |
+| `EVAL_CONCURRENCY`, `EVAL_TIMEOUT` | Runner timeout per request; concurrency is reserved for a future sequential→parallel switch (SSE + shared gateway scripts make pools unsafe today) |
+| `EVAL_MAX_COST_USD` | Hard cost ceiling for the invocation (run and shadow) |
 | `EVAL_SEED` | Generator/eval seed |
 | `EVAL_LANGSMITH_ENABLED`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | Optional LangSmith tracing |
 | `EVAL_ENABLE_MCP_CASES` | Enables the `mcp_tools` suite |
@@ -265,12 +294,15 @@ judge-scored live runs.
 
 ```bash
 cd evaluation
-uv run python -m unittest discover -s tests -v     # 33 offline tests; no backend/DB/provider needed
+uv run python -m unittest discover -s tests -v     # 47 offline tests; no backend/DB/provider needed
 ```
 
 `tests/test_eval_offline.py` pins scorer semantics (bool vs graded, incomplete
-handling), report escaping, gate compatibility, dataset schemas, and mock-script
-shape. The CI `evaluation-mock-e2e` job additionally proves the full
+handling), report escaping, gate compatibility, dataset schemas, mock-script
+shape and answer derivation, mock runnable-isolation (unscriptable cases are
+skipped, never executed), version-aware ingestion checks, report tiles, the
+consolidated run index, group document purge, and the cleanup purge-script
+ordering. The CI `evaluation-mock-e2e` job additionally proves the full
 boot-backend → bootstrap → run → score → report path with the mock gateway.
 Live/shadow paths stay out of CI by design.
 
@@ -285,8 +317,9 @@ Live/shadow paths stay out of CI by design.
 | "Too perfect" live scores, identical repeats | Backend cache served the benchmark — restart backend with `RAG_CACHE_BYPASS=true`; confirm `run_meta.semantic_cache_bypass` |
 | Gate fails on a good run | Baseline pinned from a different mode/dataset version, tolerance too tight (`--tolerance`), or the run is genuinely incomplete — inspect `GATE VIOLATION` lines, re-pin only reviewed runs |
 | `run --mode shadow` rejected | By design — use `python -m runner.main shadow --hours N` |
-| MCP cases unavailable | `mcp-setup` not run, backend lacks `MCP_ALLOW_LOOPBACK`/allowlist entries, or `EVAL_ENABLE_MCP_CASES` unset (Section 7) |
+| MCP cases unavailable | `mcp` extra not installed (`uv sync --extra mcp`), `mcp-setup` not run, backend lacks `MCP_ALLOW_LOOPBACK`/allowlist entries, or `EVAL_ENABLE_MCP_CASES` unset (Section 7) |
 | Auth/bootstrap failures | Token expired or super-admin credentials wrong; delete stale `.eval_state.json` only if the stored org credentials are truly invalid (the file is reused across runs) |
+| Eval rows piling up in the shared DB | Backend soft-deletes workspaces/conversations for audit; runs hard-delete their documents, everything else stays. `python -m runner.main cleanup` inventories the eval org and prints the operator purge script |
 
 System context: [root README](../README.md) · Backend:
 [backend README](../backend/README.md) · Worker:

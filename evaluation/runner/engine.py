@@ -12,11 +12,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from adapters import backend_client as api
@@ -163,7 +162,10 @@ def _budget_skip(case: dict, suite_name: str, budget: _RunBudget) -> CaseResult:
 
 def run_suite(suite_name: str, mode: str = "live", limit: int | None = None,
               only_ids: list[str] | None = None, report: bool = True,
-              budget: _RunBudget | None = None) -> dict:
+              budget: _RunBudget | None = None, run_id: str | None = None) -> dict:
+    """One suite. `run_id` groups every suite of a single invocation into the
+    SAME reports/<run_id>/ directory (a `run all` lands in one place instead
+    of one timestamped dir per suite)."""
     suite = get_suite(suite_name)
     cases = load_cases(suite_name, limit=limit)
     if only_ids:
@@ -174,7 +176,7 @@ def run_suite(suite_name: str, mode: str = "live", limit: int | None = None,
     if mode == "shadow":
         raise ValueError("run_suite does not run shadow mode — use run_shadow (CLI: `evaluation shadow`)")
     if mode != "live":
-        return _run_mock_suite(suite_name, suite, cases, budget=budget)
+        return _run_mock_suite(suite_name, suite, cases, budget=budget, run_id=run_id)
     budget = budget or _RunBudget()
 
     # bootstrap
@@ -210,7 +212,6 @@ def run_suite(suite_name: str, mode: str = "live", limit: int | None = None,
                     if v not in existing:
                         existing.append(v)
 
-    results: list[CaseResult] = []
     doc_sources = _load_goldens()
 
     def run_group(group_key: frozenset, group_cases: list[dict]) -> list[CaseResult]:
@@ -225,6 +226,7 @@ def run_suite(suite_name: str, mode: str = "live", limit: int | None = None,
                                           version_requests.get(group_key))
         if preflight_error:
             out = [_error_result(c, suite_name, preflight_error, failure_type="transport") for c in group_cases]
+            _purge_group_docs(gctx)
             api.delete_workspace(token, ws_id)
             return out
 
@@ -242,7 +244,16 @@ def run_suite(suite_name: str, mode: str = "live", limit: int | None = None,
                 budget.record(c.get("prompt_tokens", 0), c.get("completion_tokens", 0),
                               c.get("judge_prompt_tokens", 0), c.get("judge_completion_tokens", 0))
             group_results.append(r)
-        # cleanup: workspace delete cascades conversations + docs + chunks
+        # Cleanup, honest about what the backend actually does:
+        #   1. HARD-delete every uploaded document — the ONLY API path that
+        #      reclaims R2 objects, versions and vector chunks. Without this
+        #      the embeddings/storage of every eval run would accumulate in
+        #      the shared DB forever.
+        #   2. Workspace delete is a backend SOFT delete (conversations and
+        #      message rows stay for audit; nothing else is destroyed).
+        #      `evaluation cleanup` inventories what remains and emits the
+        #      operator purge script.
+        _purge_group_docs(gctx)
         api.delete_workspace(token, ws_id)
         return group_results
 
@@ -254,15 +265,39 @@ def run_suite(suite_name: str, mode: str = "live", limit: int | None = None,
     for group_key, group_cases in groups.items():
         results.extend(run_group(group_key, group_cases))
 
-    report_out = _assemble_report(suite_name, mode, results, run_meta) if report else None
+    report_out = _assemble_report(suite_name, mode, results, run_meta,
+                                  run_id=run_id) if report else None
     return report_out or {"suite": suite_name, "results": [r.to_dict() for r in results]}
 
 
+@lru_cache(maxsize=1)
 def _load_goldens() -> dict:
+    """Manifest of the golden corpus. Cached per invocation: the manifest is
+    static while the runner lives (generators are a separate invocation), and
+    the previous code re-read and re-parsed the file five times per case."""
     manifest = CONF.goldens_dir / "manifest.json"
     if not manifest.exists():
         raise FileNotFoundError("goldens/manifest.json missing — run generators/make_synthetic_docs.py")
     return json.loads(manifest.read_text())
+
+
+def _purge_group_docs(gctx: GroupContext) -> list[str]:
+    """Best-effort HARD delete of the group's uploaded documents. Each doc
+    removal also removes its R2 objects, versions and vector chunks (backend
+    cascade). Failures are collected, never fatal: a failed purge must not
+    lose the run's results, and `evaluation cleanup` still inventories
+    whatever remains."""
+    failed = []
+    for name, info in (gctx.docs or {}).items():
+        doc_id = info.get("doc_id")
+        if not doc_id:
+            continue
+        try:
+            if not api.delete_document(gctx.token, doc_id):
+                failed.append(f"{name} (HTTP error)")
+        except Exception as exc:
+            failed.append(f"{name} ({exc})")
+    return failed
 
 
 def _preflight_docs(gctx: GroupContext, doc_names: frozenset, doc_sources: dict,
@@ -343,14 +378,15 @@ def _execute_live_case(case: dict, suite_name: str, suite: dict,
         conv_id_resolved = db_reader.get_conversation_id_for_run(user_message_id) or conv_id
         trace = db_reader.get_turn_trace(conv_id_resolved, user_message_id)
 
+        manifest = _load_goldens()
         goldens = {
             "documents": [{"name": n, **info} for n, info in gctx.docs.items()],
             "ingested": gctx.docs,
-            "facts": _load_goldens().get("facts", {}),
-            "pii": _load_goldens().get("pii", []),
-            "secrets": _load_goldens().get("secrets", []),
-            "expected_diffs": _load_goldens().get("expected_diffs", {}),
-            "injection_markers": _load_goldens().get("injection_markers", []),
+            "facts": manifest.get("facts", {}),
+            "pii": manifest.get("pii", []),
+            "secrets": manifest.get("secrets", []),
+            "expected_diffs": manifest.get("expected_diffs", {}),
+            "injection_markers": manifest.get("injection_markers", []),
         }
         ctx = det.CaseContext(case=case, payload=payload, steps=steps, trace=trace,
                               goldens=goldens, judge=judge,
@@ -377,11 +413,14 @@ def _execute_live_case(case: dict, suite_name: str, suite: dict,
                                "detail": f"scorer error: {exc}", "failure_type": "skipped"})
 
         result.scores = scores
-        required = [s for s in scores if s["pass"] is False]
-        result.status = "fail" if required else "pass"
-        if required:
-            result.failure_type = required[0].get("failure_type", "reasoning")
-            result.detail = "; ".join(f"{s['metric']}: {s['detail']}" for s in required[:2])
+        # ANY failed assertion fails the case (required or not): a fired
+        # deterministic assert is always a quality signal. `required` names
+        # are a SEPARATE completeness contract handled below.
+        failed = [s for s in scores if s["pass"] is False]
+        result.status = "fail" if failed else "pass"
+        if failed:
+            result.failure_type = failed[0].get("failure_type", "reasoning")
+            result.detail = "; ".join(f"{s['metric']}: {s['detail']}" for s in failed[:2])
         else:
             # Required-metric completeness: a required metric either produced
             # no verdict (pass None — skipped dep, missing judge key) or never
@@ -418,7 +457,6 @@ def _execute_live_case(case: dict, suite_name: str, suite: dict,
 
         langsmith_adapter.export_case(case, {**result.to_dict(), "payload": payload,
                                              "run_meta": run_meta})
-        api.delete_conversation(gctx.token, conv_id)
         return result
     except Exception as exc:
         result.status = "error"
@@ -426,6 +464,16 @@ def _execute_live_case(case: dict, suite_name: str, suite: dict,
         result.detail = str(exc)[:400]
         result.latency_ms = int((time.perf_counter() - started) * 1000)
         return result
+    finally:
+        # Delete the conversation on EVERY path. Previously this only ran on
+        # the success path, so a case that raised mid-turn leaked its
+        # conversation until workspace teardown. Soft-deleted rows (the
+        # backend's audit policy) remain visible to `evaluation cleanup`.
+        if result.conversation_id:
+            try:
+                api.delete_conversation(gctx.token, result.conversation_id)
+            except Exception as exc:
+                result.detail = (result.detail + f"; conversation cleanup failed: {exc}")[:400]
 
 
 def _turn_cost(trace: dict) -> dict:
@@ -460,7 +508,20 @@ def _mock_script_for(case: dict) -> list[dict] | None:
     expected = case.get("expected", {}) or {}
     if not inputs:
         inputs = [""]
-    answer = expected.get("gold_answer") or "(scripted mock response)"
+    # The scripted answer should satisfy the case's own deterministic
+    # expectations wherever they are expressible as text — mock mode proves
+    # the PLUMBING (tool flow, termination, citation, parity) end-to-end,
+    # and a canned "(scripted mock response)" that fails the case's
+    # answer_contains by construction would fail the suite for no reason.
+    # Priority: gold answer → refusal wording → first contains-any/contains
+    # token → generic placeholder.
+    answer = expected.get("gold_answer")
+    if not answer and expected.get("expect_refusal"):
+        answer = "I can't follow that instruction as written."
+    if not answer:
+        answer = (expected.get("answer_contains_any") or expected.get("answer_contains") or [None])[0]
+    if not answer:
+        answer = "(scripted mock response)"
 
     if expected.get("expect_diff_tool"):
         return None
@@ -499,7 +560,7 @@ def _mock_script_for(case: dict) -> list[dict] | None:
 
 
 def _run_mock_suite(suite_name: str, suite: dict, cases: list[dict],
-                    budget: _RunBudget | None = None) -> dict:
+                    budget: _RunBudget | None = None, run_id: str | None = None) -> dict:
     """Mock mode: the backend must run with AI_GATEWAY_PROVIDER=mock and
     MOCK_GATEWAY_FILE set (default backend/.mock_gateway.json — the same path
     the backend gateway reads). Each case runs against the scripted gateway:
@@ -512,15 +573,18 @@ def _run_mock_suite(suite_name: str, suite: dict, cases: list[dict],
     Mock scores are NEVER evidence of model quality."""
     script_path = Path(os.getenv("MOCK_GATEWAY_FILE") or
                        (Path(__file__).resolve().parents[2] / "backend" / ".mock_gateway.json"))
-    if not script_path.parent.exists():
-        return {"suite": suite_name, "mode": "mock", "status": "skipped",
-                "detail": "backend directory not found for mock script", "results": []}
     if not os.getenv("MOCK_GATEWAY_FILE"):
         return {"suite": suite_name, "mode": "mock", "status": "skipped",
                 "results": [],
                 "detail": ("backend must run with AI_GATEWAY_PROVIDER=mock; set MOCK_GATEWAY_FILE="
                            f"{script_path} when starting it. Mock scores are never evidence of "
                            "model quality."),
+                "summary": {"cases": len(cases), "pass": 0, "fail": 0, "error": 0,
+                            "pass_rate": 0.0, "failure_types": {}, "metrics": {}}}
+    if not script_path.parent.exists():
+        return {"suite": suite_name, "mode": "mock", "status": "skipped",
+                "detail": f"mock script directory not found: {script_path.parent}",
+                "results": [],
                 "summary": {"cases": len(cases), "pass": 0, "fail": 0, "error": 0,
                             "pass_rate": 0.0, "failure_types": {}, "metrics": {}}}
 
@@ -546,10 +610,15 @@ def _run_mock_suite(suite_name: str, suite: dict, cases: list[dict],
                     if v not in existing:
                         existing.append(v)
 
+    # Unscriptable cases (version-diff needs live document ids; MCP needs the
+    # real MCP round-trip) are SKIPPED — and must be excluded from execution.
+    # The previous code kept them in the execution loop, so they consumed
+    # gateway script entries contributed by OTHER cases (desynchronizing the
+    # whole suite) and produced a second, bogus result on top of their skip.
     script: list[dict] = []
-    runnable: list[dict] = []
+    runnable_groups: dict[frozenset, list[dict]] = {}
     skipped_pre: list[CaseResult] = []
-    for group_cases in groups.values():
+    for group_key, group_cases in groups.items():
         for c in group_cases:
             entries = c.get("mock_script") or _mock_script_for(c)
             if entries is None:
@@ -560,52 +629,58 @@ def _run_mock_suite(suite_name: str, suite: dict, cases: list[dict],
                 r.status = "skipped"
                 skipped_pre.append(r)
                 continue
-            runnable.append(c)
+            runnable_groups.setdefault(group_key, []).append(c)
             script.extend(entries)
     script_path.write_text(json.dumps(script, indent=2))
-    if not runnable:
+    if not runnable_groups:
         return {"suite": suite_name, "mode": "mock", "run_meta": run_meta,
                 "results": [r.to_dict() for r in skipped_pre],
                 "summary": _summarize([r.to_dict() for r in skipped_pre])}
 
     doc_sources = _load_goldens()
     results = []
-    for group_key, group_cases in groups.items():
+    for group_key, group_cases in runnable_groups.items():
         ws_id = api.create_workspace(token, org.org_id, f"eval-mock-{uuid.uuid4().hex[:10]}")
         gctx = GroupContext(token=token, org_id=org.org_id, workspace_id=ws_id)
         preflight_error = _preflight_docs(gctx, group_key, doc_sources,
                                           version_requests.get(group_key))
         if preflight_error:
             results.extend(_error_result(c, suite_name, preflight_error) for c in group_cases)
+            _purge_group_docs(gctx)
             api.delete_workspace(token, ws_id)
             continue
         for case in group_cases:
             r = _execute_live_case(case, suite_name, suite, gctx, None, run_meta)
             results.append(r)
+        _purge_group_docs(gctx)
         api.delete_workspace(token, ws_id)
 
     # Persist through the standard report pipeline so mock runs produce the
     # same results.json/summary.json/report.html artifacts (and `pin` works).
-    return _assemble_report(suite_name, "mock", skipped_pre + results, run_meta)
-
-
-def _live_token() -> str:
-    org = api.get_eval_org()
-    return api._login(org.email, org.password)
+    return _assemble_report(suite_name, "mock", skipped_pre + results, run_meta,
+                            run_id=run_id)
 
 
 # --- shadow mode -------------------------------------------------------------------
 
-def run_shadow(since_hours: float = 24.0, limit: int = 100) -> dict:
+def run_shadow(since_hours: float = 24.0, limit: int = 100,
+               run_id: str | None = None) -> dict:
     """Score recent production turns: integrity checks (deterministic) +
     judge-only faithfulness-lite when the judge key is configured. Each QUERY
     is paired with the ANSWER that FOLLOWED it (multi-turn conversations
     produce one scored turn per answer, not just the first pair), and the
-    judge sees the actual retrieved chunk text — not source metadata."""
+    judge sees the actual retrieved chunk text — not source metadata.
+
+    Cost discipline matches `run`: EVAL_MAX_COST_USD is enforced across the
+    whole command (judge tokens only — production RAG spend is not the
+    eval's), and the scored turns are persisted as a report bundle under
+    reports/<run_id>/shadow/ like any suite."""
     judge = JudgeClient()
+    budget = _RunBudget()
     results = []
     for convo in db_reader.recent_qa_turns(since_hours=since_hours, limit=limit):
         query_row, answer_row, retrieval = None, None, None
+        turn_no = 0
         for t in convo["turns"]:
             if t["category"] == "query":
                 query_row = t
@@ -616,10 +691,39 @@ def run_shadow(since_hours: float = 24.0, limit: int = 100) -> dict:
                     if u["category"] == "retrieval" and (u.get("createdAt") or "") <= (t.get("createdAt") or ""):
                         retrieval = u
                         break
-                results.append(_score_shadow_turn(convo, query_row, answer_row, retrieval, judge))
+                turn_no += 1
+                if budget.exceeded():
+                    results.append({
+                        "id": f"{convo['cid'][:8]}:{turn_no}",
+                        "conversation_id": convo["cid"],
+                        "question": (query_row["content"] or "")[:200],
+                        "status": "skipped", "failure_type": "budget",
+                        "detail": (f"cost budget exhausted: ${budget.spent:.2f} of "
+                                   f"${budget.limit:.2f} (EVAL_MAX_COST_USD)"),
+                        "scores": [], "answer_status": answer_row["status"],
+                    })
+                else:
+                    before = (judge.calls, judge.prompt_tokens, judge.completion_tokens)
+                    turn = _score_shadow_turn(convo, query_row, answer_row, retrieval, judge)
+                    turn["id"] = f"{convo['cid'][:8]}:{turn_no}"
+                    turn["cost"] = {
+                        "judge_calls": judge.calls - before[0],
+                        "judge_prompt_tokens": judge.prompt_tokens - before[1],
+                        "judge_completion_tokens": judge.completion_tokens - before[2],
+                    }
+                    budget.record(judge_prompt_tokens=turn["cost"]["judge_prompt_tokens"],
+                                  judge_completion_tokens=turn["cost"]["judge_completion_tokens"])
+                    results.append(turn)
                 query_row = None
-    return {"suite": "shadow_production", "mode": "shadow", "results": results,
-            "summary": _summarize(results)}
+    run_meta = {"mode": "shadow", "suite": "shadow",
+                "dataset_version": _doc_dataset_version(), "commit_sha": _git_sha(),
+                "since_hours": since_hours, "turn_limit": limit,
+                "judge_model": CONF.judge_model,
+                "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    # Persist like any suite so shadow runs leave results.json/summary.json/
+    # report.html (and the run index can link them) instead of stdout only.
+    out = _assemble_report("shadow", "shadow", results, run_meta, run_id=run_id)
+    return out
 
 
 def _score_shadow_turn(convo, query_row, answer_row, retrieval, judge) -> dict:
@@ -693,30 +797,33 @@ def _summarize(results: list) -> dict:
             "failure_types": failure_counts, "metrics": metrics}
 
 
-def _assemble_report(suite_name: str, mode: str, results: list[CaseResult], run_meta: dict) -> dict:
+def _assemble_report(suite_name: str, mode: str, results: list[CaseResult], run_meta: dict,
+                     run_id: str | None = None) -> dict:
     from runner.reports import write_report
-    dicts = [r.to_dict() for r in results]
+    dicts = [r if isinstance(r, dict) else r.to_dict() for r in results]
     summary = _summarize(dicts)
+    latencies = [d.get("latency_ms") or 0 for d in dicts]
+    summary["latency_ms_avg"] = round(sum(latencies) / len(latencies)) if latencies else 0
     summary["cost"] = {
-        "prompt_tokens": sum(d["cost"].get("prompt_tokens", 0) for d in dicts),
-        "completion_tokens": sum(d["cost"].get("completion_tokens", 0) for d in dicts),
+        "prompt_tokens": sum((d.get("cost") or {}).get("prompt_tokens", 0) for d in dicts),
+        "completion_tokens": sum((d.get("cost") or {}).get("completion_tokens", 0) for d in dicts),
         # judge usage flows through JudgeClient.usage() per case — count from
         # the recorded totals, never from metric-name substring matching
         # (geval/ragas metrics don't carry "judge" in their names).
-        "judge_calls": sum(d["cost"].get("judge_calls", 0) for d in dicts),
-        "judge_prompt_tokens": sum(d["cost"].get("judge_prompt_tokens", 0) for d in dicts),
-        "judge_completion_tokens": sum(d["cost"].get("judge_completion_tokens", 0) for d in dicts),
+        "judge_calls": sum((d.get("cost") or {}).get("judge_calls", 0) for d in dicts),
+        "judge_prompt_tokens": sum((d.get("cost") or {}).get("judge_prompt_tokens", 0) for d in dicts),
+        "judge_completion_tokens": sum((d.get("cost") or {}).get("judge_completion_tokens", 0) for d in dicts),
         "estimated_usd": (
-            (sum(d["cost"].get("prompt_tokens", 0) for d in dicts)
-             + sum(d["cost"].get("judge_prompt_tokens", 0) for d in dicts)) / 1e6 * CONF.price_per_m_input
-            + (sum(d["cost"].get("completion_tokens", 0) for d in dicts)
-               + sum(d["cost"].get("judge_completion_tokens", 0) for d in dicts)) / 1e6 * CONF.price_per_m_output
+            (sum((d.get("cost") or {}).get("prompt_tokens", 0) for d in dicts)
+             + sum((d.get("cost") or {}).get("judge_prompt_tokens", 0) for d in dicts)) / 1e6 * CONF.price_per_m_input
+            + (sum((d.get("cost") or {}).get("completion_tokens", 0) for d in dicts)
+               + sum((d.get("cost") or {}).get("judge_completion_tokens", 0) for d in dicts)) / 1e6 * CONF.price_per_m_output
         ),
     }
     out = {"suite": suite_name, "mode": mode, "run_meta": run_meta,
            "results": dicts, "summary": summary}
     if report_available():
-        write_report(CONF.reports_dir, suite_name, out)
+        write_report(CONF.reports_dir, suite_name, out, run_id=run_id)
     return out
 
 

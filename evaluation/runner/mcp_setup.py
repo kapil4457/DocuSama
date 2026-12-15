@@ -43,6 +43,17 @@ def main():
         return
 
     if not _mcp_server_up():
+        # Fail fast with an actionable message: the mock server subprocess
+        # dies instantly (ImportError) when fastapi/uvicorn are missing, and
+        # the old behavior just timed out after 10 seconds.
+        try:
+            import fastapi  # noqa: F401
+            import uvicorn  # noqa: F401
+        except ImportError as exc:
+            raise RuntimeError(
+                f"mock MCP server deps missing ({exc}) - install with "
+                "`uv sync --extra mcp` (the mcp_tools suite needs the local "
+                "FastAPI mock server)") from exc
         print(f"starting mock MCP server on port {PORT}...")
         subprocess.Popen([sys.executable, "-m", "adapters.mcp_mock_server", str(PORT)],
                          cwd=str(CONF.root))

@@ -1,7 +1,7 @@
 """Builds the versioned eval datasets (JSONL) from the synthetic manifest.
 
 Run:  python -m generators.make_golden_sets
-Output: datasets/<suite>.jsonl (12 files, ~35 cases)
+Output: datasets/<suite>.jsonl (13 files, 36 cases)
 
 Ground truth derives ONLY from the generator manifest — never from real
 user questions (anti-anchoring rule)."""

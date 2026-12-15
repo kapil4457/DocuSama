@@ -20,6 +20,13 @@ dependencies = [
 judges = [
     "deepeval>=0.21",
 ]
+# `uv sync --extra mcp` enables the mcp_tools suite: the local mock MCP
+# server (adapters/mcp_mock_server.py) is FastAPI/uvicorn-based and cannot
+# even import without these — mcp-setup fails fast with a pointer otherwise.
+mcp = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
 
 [tool.uv]
 package = false

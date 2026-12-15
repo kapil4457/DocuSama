@@ -190,6 +190,15 @@ def delete_workspace(token: str, workspace_id: str) -> bool:
 
 # --- documents + ingestion preflight -------------------------------------------
 
+def delete_document(token: str, document_id: str) -> bool:
+    """HARD delete of one document: removes its R2 objects and DB rows
+    (versions + vector chunks cascade). Workspace deletion alone only
+    SOFT-deletes (rows stay for audit), so this is the only API path that
+    actually reclaims the eval run's storage/embeddings."""
+    res = _delete(f"/document/{document_id}", token)
+    return res.status_code == 200
+
+
 def upload_document(token: str, org_id: str, workspace_id: str, name: str,
                     media_type: str, content: bytes,
                     document_id: str | None = None) -> tuple[str, str]:

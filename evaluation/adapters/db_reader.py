@@ -24,7 +24,11 @@ def _get_engine():
             f"postgresql+psycopg://{CONF.db_user}:{CONF.db_password}"
             f"@{CONF.db_host}:{CONF.db_port}/{CONF.db_name}"
         )
-        _engine = create_engine(url, pool_pre_ping=True)
+        # connect_timeout: a dropped/firewalled TCP connect would otherwise
+        # stall every scorer for the OS default (~20s+ per query) instead of
+        # failing fast with a clear transport error.
+        _engine = create_engine(url, pool_pre_ping=True,
+                                connect_args={"connect_timeout": 5})
     return _engine
 
 
