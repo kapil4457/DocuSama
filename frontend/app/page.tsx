@@ -66,7 +66,7 @@ export default function HomePage() {
             each thread separate and focused.
           </p>
 
-          <Card className="mx-auto mt-10 max-w-md text-left shadow-lg shadow-zinc-950/5 animate-in rise-in duration-500 ease-out-soft delay-225">
+          <Card className="mx-auto mt-10 max-w-md text-left shadow-lg shadow-zinc-950/5 dark:shadow-black/30 animate-in rise-in duration-500 ease-out-soft delay-225">
             {user?.role === "super_admin" ? (
               <>
                 <CardHeader>

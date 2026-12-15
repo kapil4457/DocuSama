@@ -463,7 +463,7 @@ export default function MyOrganizationPage() {
                         }
                       }}
                     >
-                      {pwCopied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
+                      {pwCopied ? <Check className="size-4 text-emerald-600 dark:text-emerald-400" /> : <Copy className="size-4" />}
                     </button>
                   </p>
                 </div>

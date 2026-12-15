@@ -193,6 +193,15 @@ body.chat-shell {
   overflow: hidden;
 }
 
+/* The flex item between the navbar and footer must be allowed to shrink
+ * below its content (flex items default to min-height:auto), otherwise it
+ * grows with the thread, the chat's h-full resolves to nothing, and the
+ * message list loses its internal scroll. Scoped to the chat shell so
+ * every other page keeps its natural, document-scrolling height. */
+body.chat-shell #main-content {
+  min-height: 0;
+}
+
 /* Gentle lift for interactive cards (workspaces, doc guide, admin rows). */
 .hover-lift {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),

@@ -430,7 +430,7 @@ function CredsReveal({ email, password }: { email: string; password: string }) {
           <p className="mt-0.5 break-all text-sm font-medium">{email}</p>
         </div>
         <Button variant="ghost" size="icon" className="size-8 cursor-pointer" aria-label="Copy email" onClick={() => copy(email, "email")}>
-          {copied === "email" ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4 text-zinc-400" />}
+          {copied === "email" ? <Check className="size-4 text-emerald-600 dark:text-emerald-400" /> : <Copy className="size-4 text-zinc-400" />}
         </Button>
       </div>
       <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50">
@@ -439,7 +439,7 @@ function CredsReveal({ email, password }: { email: string; password: string }) {
           <p className="mt-0.5 break-all font-mono text-sm font-medium">{password}</p>
         </div>
         <Button variant="ghost" size="icon" className="size-8 cursor-pointer" aria-label="Copy password" onClick={() => copy(password, "pw")}>
-          {copied === "pw" ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4 text-zinc-400" />}
+          {copied === "pw" ? <Check className="size-4 text-emerald-600 dark:text-emerald-400" /> : <Copy className="size-4 text-zinc-400" />}
         </Button>
       </div>
       <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">

@@ -807,14 +807,12 @@ const AssistantMessage = memo(function AssistantMessage({
             )}
           </div>
         </div>
-        {m.latency_ms !== null && (
-          <div className="pl-1">
+        <div className="flex flex-wrap items-center gap-2 pl-1">
+          {m.latency_ms !== null && (
             <span className="text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums">
               {(m.latency_ms / 1000).toFixed(1)}s
             </span>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-1.5 pl-1">
+          )}
           <button
             type="button"
             onClick={onCopy}

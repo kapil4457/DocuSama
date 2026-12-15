@@ -87,7 +87,7 @@ export default function ChangePasswordPage() {
 
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-16">
-      <Card className="w-full max-w-sm shadow-lg shadow-zinc-950/5 animate-in rise-in duration-500 ease-out-soft">
+      <Card className="w-full max-w-sm shadow-lg shadow-zinc-950/5 dark:shadow-black/30 animate-in rise-in duration-500 ease-out-soft">
         <CardHeader className="items-center text-center">
           <span className="mx-auto mb-2 flex size-10 items-center justify-center rounded-xl bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950">
             <KeyRound className="size-5" />
